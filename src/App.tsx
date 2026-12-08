@@ -825,15 +825,7 @@ export function App() {
 
         <PartnersTickerSection festival={festival} />
 
-        {/* Golden Feather Bridge 2: Performer Showcase -> Festival Finale (The Phoenix Returns) */}
-        <div
-          id="feather-bridge-2"
-          data-feather-bridge="2"
-          data-feather-phase="idle"
-          data-feather-progress="0"
-          aria-hidden="true"
-          className="relative h-24 sm:h-32 pointer-events-none"
-        />
+        <SectionDivider subtle />
 
         <PhoenixRebirthSection ref={rebirthRef} onReplayAssembly={handleReplayAssembly} />
 
