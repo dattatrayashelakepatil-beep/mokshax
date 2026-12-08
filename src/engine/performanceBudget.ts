@@ -30,6 +30,9 @@ export function resolveDprCap(
   if (tier === 'balanced') {
     return viewportTier === 'mobile' ? 1.15 : 1.25
   }
+  if (tier === 'ultra') {
+    return viewportTier === 'desktop' ? 1.75 : viewportTier === 'tablet' ? 1.5 : 1.35
+  }
   return viewportTier === 'desktop' ? 1.5 : viewportTier === 'tablet' ? 1.35 : 1.25
 }
 
@@ -58,7 +61,9 @@ export function computeAdaptiveQualityStep(
     highFpsStreak = 0
     if (lowFpsStrikes >= 2) {
       lowFpsStrikes = 0
-      if (input.currentTier === 'high') {
+      if (input.currentTier === 'ultra') {
+        nextTier = 'high'
+      } else if (input.currentTier === 'high') {
         nextTier = 'balanced'
       } else if (input.currentTier === 'balanced') {
         nextTier = 'performance'
@@ -73,6 +78,8 @@ export function computeAdaptiveQualityStep(
         nextTier = 'balanced'
       } else if (input.currentTier === 'balanced') {
         nextTier = 'high'
+      } else if (input.currentTier === 'high') {
+        nextTier = 'ultra'
       }
     }
   } else {

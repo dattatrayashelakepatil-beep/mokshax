@@ -2,7 +2,9 @@ export type PhoenixAssetMode = 'procedural' | 'gltf' | 'video' | 'sequence'
 
 export type ViewportTier = 'mobile' | 'tablet' | 'desktop'
 
-export type QualityTier = 'high' | 'balanced' | 'performance'
+export type QualityTier = 'ultra' | 'high' | 'balanced' | 'performance'
+
+export type QualityPreference = 'auto' | 'high' | 'balanced' | 'performance'
 
 export type SceneId =
   | 'hero'
@@ -85,8 +87,10 @@ export interface PhoenixEngineDiagnostics {
   isMobile: boolean
   viewportTier: ViewportTier
   qualityTier?: QualityTier
+  qualityPreference?: QualityPreference
   fpsEstimate: number
   avgFrameTimeMs?: number
+  onePercentLowFps?: number
   assetStatus: 'ready' | 'loading' | 'fallback'
   activeScene: SceneId
   activeModelUrl?: string

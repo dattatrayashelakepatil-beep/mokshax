@@ -1,7 +1,17 @@
+import { useEffect, useState } from 'react'
 import { ArrowUp } from 'lucide-react'
 import type { FestivalConfigData } from '../config/festivalData'
 import { CHAPTER_INDEX_ITEMS } from '../config/chapters'
+import { devicePerformanceManager } from '../engine/DevicePerformanceManager'
+import type { QualityPreference, QualityTier } from '../engine/types'
 import { MokshaButton, MokshaLinkButton } from './ui/MokshaButton'
+
+const QUALITY_OPTIONS: readonly { id: QualityPreference; label: string }[] = [
+  { id: 'auto', label: 'Auto' },
+  { id: 'high', label: 'High' },
+  { id: 'balanced', label: 'Balanced' },
+  { id: 'performance', label: 'Performance' },
+]
 
 interface FooterSectionProps {
   festival: FestivalConfigData
@@ -9,6 +19,25 @@ interface FooterSectionProps {
 }
 
 export function FooterSection({ festival, onNavigate }: FooterSectionProps) {
+  const [qualityPref, setQualityPref] = useState<QualityPreference>(() =>
+    devicePerformanceManager.getPreference()
+  )
+  const [activeTier, setActiveTier] = useState<QualityTier>(() =>
+    devicePerformanceManager.getTier()
+  )
+
+  useEffect(() => {
+    return devicePerformanceManager.subscribe((profile, telemetry) => {
+      setQualityPref(telemetry.preference)
+      setActiveTier(profile.tier)
+    })
+  }, [])
+
+  const handleSelectQuality = (pref: QualityPreference) => {
+    const nextProfile = devicePerformanceManager.setPreference(pref)
+    setQualityPref(pref)
+    setActiveTier(nextProfile.tier)
+  }
   return (
     <footer
       id="footer"
@@ -127,14 +156,44 @@ export function FooterSection({ festival, onNavigate }: FooterSectionProps) {
           </div>
         </div>
 
-        {/* Quiet Legal & Creator Colophon */}
-        <div className="pt-8 pb-20 sm:pb-4 sm:pr-36 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
-          <p className="type-meta text-[#D8C5A5]/80">
-            &copy; {festival.dates.yearTarget} MOKSHA X · GYMKHANA, NIT AGARTALA.
-          </p>
+        {/* Quiet Legal & Creator Colophon + Discreet Quality Control */}
+        <div className="pt-8 pb-20 sm:pb-4 sm:pr-36 flex flex-col gap-4 border-t border-[#A98743]/12">
+          <div className="flex flex-wrap items-center justify-center sm:justify-between gap-3">
+            <div
+              role="group"
+              aria-label="Graphics quality"
+              className="inline-flex flex-wrap items-center gap-1.5"
+            >
+              <span className="type-meta text-[#D8C5A5]/65 mr-1">
+                Visuals{qualityPref === 'auto' ? ` (${activeTier})` : ''}:
+              </span>
+              {QUALITY_OPTIONS.map((opt) => {
+                const selected = qualityPref === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => handleSelectQuality(opt.id)}
+                    className={`px-2 py-0.5 rounded text-[11px] tracking-[0.06em] uppercase transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[#E8C98D]/16 text-[#FFF0D6] border border-[#E8C98D]/45'
+                        : 'text-[#D8C5A5]/70 hover:text-[#FFF0D6] border border-transparent'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
 
-          <p className="type-meta text-[#D8C5A5]">
-            Created by Shivraj &amp; Swaraj
+            <p className="type-meta text-[#D8C5A5]">
+              Created by Shivraj &amp; Swaraj
+            </p>
+          </div>
+
+          <p className="type-meta text-[#D8C5A5]/80 text-center sm:text-left">
+            &copy; {festival.dates.yearTarget} MOKSHA X · GYMKHANA, NIT AGARTALA.
           </p>
         </div>
       </div>

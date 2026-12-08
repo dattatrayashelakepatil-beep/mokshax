@@ -33,6 +33,7 @@ import {
   type PhoenixAnatomyUpgradeHandle,
 } from './phoenixAnatomyUpgrade'
 import { createProceduralPhoenix, type ProceduralPhoenixHandle } from './proceduralPhoenix'
+import { devicePerformanceManager } from './DevicePerformanceManager'
 import { getComposition, resolveViewportTier } from './sceneCompositions'
 import {
   projectSpatialCardsToViewport,
@@ -85,17 +86,6 @@ export interface AudioTelemetryFrame {
 }
 
 export { isWebGLAvailable } from './webglSupport'
-
-function detectSoftwareRendererFromGl(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
-  try {
-    const ext = gl.getExtension('WEBGL_debug_renderer_info')
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER
-    const gpu = String(gl.getParameter(param) || '')
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu)
-  } catch {
-    return false
-  }
-}
 
 function createMediaOverlayMaterial(lumaThreshold: number, lumaSoftness: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -316,8 +306,7 @@ export class PhoenixEngine {
   private bloomSupported = false
   private bloomActive = false
   private currentDprCap = 1.5
-  private lowFpsStrikes = 0
-  private highFpsStreak = 0
+  private unsubscribePerfManager: (() => void) | null = null
   private starMaxCount = 0
   private dustMaxCount = 0
   private reactiveMaxCount = 0
@@ -380,8 +369,16 @@ export class PhoenixEngine {
     this.onSpatialCardsUpdate = onSpatialCardsUpdate
     this.viewportTier = resolveViewportTier(window.innerWidth, window.innerHeight)
     this.prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    this.qualityTier = this.viewportTier === 'mobile' ? 'balanced' : 'high'
-    this.currentDprCap = this.resolveDprCap(this.qualityTier)
+    devicePerformanceManager.updateViewport(window.innerWidth, window.innerHeight)
+    const initialProfile = devicePerformanceManager.getProfile()
+    this.qualityTier = initialProfile.tier
+    this.currentDprCap = initialProfile.dprCap
+    this.unsubscribePerfManager = devicePerformanceManager.subscribe((profile) => {
+      if (!this.isDisposed && this.renderer) {
+        this.applyQualityTier(profile.tier, true)
+        this.emitDiagnostics()
+      }
+    })
     this.perfMonitor = new DevPerfMonitor()
     this.cosmicDistortion = new CosmicPointerDistortion(
       this.viewportTier,
@@ -500,37 +497,22 @@ export class PhoenixEngine {
     )
   }
 
-  /**
-   * Intelligent DPR ceiling: keeps Retina/HiDPI visuals crisp while capping phones/tablets
-   * at 1.25x so mobile GPUs sustain 60 FPS without fragment fill-rate stalls.
-   */
-  private resolveDprCap(tier: QualityTier): number {
-    if (this.isSoftwareGl) return 1.0
-    if (tier === 'performance') return 1.0
-    const mobileCap = this.isMobile || this.isTouchDevice
-    if (tier === 'balanced') {
-      return mobileCap ? 1.15 : 1.25
-    }
-    if (mobileCap) return 1.25
-    // High tier: 1.5x on desktop (56% of 2.0x fill cost with sharp MSAA), 1.25 on mobile/tablet
-    return this.viewportTier === 'desktop' ? 1.5 : 1.25
-  }
-
   private initRenderer(): void {
+    const bootProfile = devicePerformanceManager.getProfile()
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: !this.isMobile,
+      antialias: bootProfile.antialias,
       powerPreference: 'high-performance',
       alpha: false,
       stencil: false,
     })
 
     const gl = this.renderer.getContext()
-    this.isSoftwareGl = detectSoftwareRendererFromGl(gl)
-    if (this.isSoftwareGl) {
-      this.qualityTier = 'performance'
-    }
-    this.currentDprCap = this.resolveDprCap(this.qualityTier)
+    devicePerformanceManager.syncGlContext(gl)
+    const syncedProfile = devicePerformanceManager.getProfile()
+    this.isSoftwareGl = devicePerformanceManager.getCapabilities().isSoftwareGl
+    this.qualityTier = syncedProfile.tier
+    this.currentDprCap = syncedProfile.dprCap
 
     const w = window.innerWidth
     const h = Math.max(window.innerHeight, 1)
@@ -612,8 +594,11 @@ export class PhoenixEngine {
         composer.addPass(new RenderPass(this.scene, this.camera))
 
         const bloomPass = new UnrealBloomPass(
-          new THREE.Vector2(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2))),
-          this.isMobile ? 0.28 : 0.34,
+          new THREE.Vector2(
+            Math.max(1, Math.floor(w / syncedProfile.bloomDiv)),
+            Math.max(1, Math.floor(h / syncedProfile.bloomDiv))
+          ),
+          syncedProfile.bloomStrength,
           0.48,
           0.92
         )
@@ -623,7 +608,7 @@ export class PhoenixEngine {
         this.composer = composer
         this.bloomPass = bloomPass
         this.bloomSupported = true
-        this.bloomActive = !this.isMobile && this.qualityTier !== 'performance'
+        this.bloomActive = syncedProfile.bloomEnabled
       } catch (err) {
         console.warn('[PhoenixEngine] Bloom composer unavailable, using direct renderer:', err)
         this.composer = null
@@ -1023,7 +1008,10 @@ export class PhoenixEngine {
         headRestQuat: headBone ? headBone.quaternion.clone() : new THREE.Quaternion(),
       }
 
-      const maxAniso = Math.min(this.renderer.capabilities.getMaxAnisotropy(), this.isMobile ? 4 : 8)
+      const maxAniso = Math.min(
+        this.renderer.capabilities.getMaxAnisotropy(),
+        devicePerformanceManager.getProfile().anisotropyCap
+      )
       let hasBakedImperialCrest = false
 
       modelRoot.traverse((obj) => {
@@ -1383,16 +1371,24 @@ export class PhoenixEngine {
       this.ashesWorld = null
     }
     this.ashesContextLostExit = callbacks.onPortalComplete ?? null
+    const profile = devicePerformanceManager.getProfile()
     this.ashesMobileQuality = Boolean(
-      callbacks.isMobileQuality ?? (this.isMobile || this.isTouchDevice)
+      callbacks.isMobileQuality ??
+        (this.isMobile ||
+          this.isTouchDevice ||
+          profile.tier === 'balanced' ||
+          profile.tier === 'performance')
     )
     this.ashesIntroElapsed = 0
     this.ashesSlowFpsStreak = 0
 
-    // Enforce mobile pixel ratio ceiling (<= 1.25) while intro is running
-    if (this.ashesMobileQuality && this.renderer) {
-      const mobileDpr = Math.min(window.devicePixelRatio || 1, 1.25)
-      this.renderer.setPixelRatio(mobileDpr)
+    // Enforce profile pixel ratio ceiling while intro is running
+    if (this.renderer) {
+      const introDpr = Math.min(
+        window.devicePixelRatio || 1,
+        this.ashesMobileQuality ? Math.min(profile.dprCap, 1.25) : profile.dprCap
+      )
+      this.renderer.setPixelRatio(introDpr)
     }
 
     this.ashesWorld = new RisesFromAshesWorld({
@@ -2007,10 +2003,12 @@ export class PhoenixEngine {
     const nextTier = resolveViewportTier(w, h)
     const tierChanged = nextTier !== this.viewportTier
     this.viewportTier = nextTier
+    devicePerformanceManager.updateViewport(w, h)
     this.cosmicDistortion.setViewport(w, h, nextTier)
     this.flightController.setViewportTier(nextTier)
 
-    this.currentDprCap = this.resolveDprCap(this.qualityTier)
+    const profile = devicePerformanceManager.getProfile()
+    this.currentDprCap = profile.dprCap
     const dpr = Math.min(window.devicePixelRatio || 1, this.currentDprCap)
     this.renderer.setPixelRatio(dpr)
     this.renderer.setSize(w, h, false)
@@ -2035,12 +2033,11 @@ export class PhoenixEngine {
       this.composer.setSize(w, h)
     }
     if (this.bloomPass) {
-      const bloomDiv = this.qualityTier === 'high' ? 2 : 3
       this.bloomPass.resolution.set(
-        Math.max(1, Math.floor(w / bloomDiv)),
-        Math.max(1, Math.floor(h / bloomDiv))
+        Math.max(1, Math.floor(w / profile.bloomDiv)),
+        Math.max(1, Math.floor(h / profile.bloomDiv))
       )
-      this.bloomPass.strength = this.qualityTier === 'high' ? (this.isMobile ? 0.28 : 0.34) : 0.22
+      this.bloomPass.strength = profile.bloomStrength
     }
 
     this.skyMat.uniforms.uResolution.value.set(w, h)
@@ -2066,46 +2063,41 @@ export class PhoenixEngine {
    * 3D Phoenix model, skeletal animation, and signature wing/tail fire effects.
    */
   private applyQualityTier(tier: QualityTier, updateRendererTargets = true): void {
-    this.qualityTier = tier
-    this.currentDprCap = this.resolveDprCap(tier)
+    const profile = devicePerformanceManager.getProfile()
+    this.qualityTier = profile.tier
+    this.currentDprCap = profile.dprCap
 
-    const nebulaQ = tier === 'high' ? 1.0 : tier === 'balanced' ? 0.5 : 0.0
-    const starRatio = tier === 'high' ? 1.0 : tier === 'balanced' ? 0.82 : 0.62
-    const dustRatio = tier === 'high' ? 1.0 : tier === 'balanced' ? 0.78 : 0.55
-    const reactRatio = tier === 'high' ? 1.0 : tier === 'balanced' ? 0.75 : 0.5
-    const emberRatio = tier === 'high' ? 1.0 : tier === 'balanced' ? 0.85 : 0.68
-    const fireScale = tier === 'high' ? 1.0 : tier === 'balanced' ? 0.8 : 0.62
+    this.skyMat.uniforms.uNebulaQuality.value = profile.nebulaQuality
+    this.starGeo?.setDrawRange(0, Math.round(this.starMaxCount * profile.starRatio))
+    this.dustGeo?.setDrawRange(0, Math.round(this.dustMaxCount * profile.dustRatio))
+    this.reactiveGeo?.setDrawRange(0, Math.round(this.reactiveMaxCount * profile.reactiveRatio))
+    this.emberGeo?.setDrawRange(0, Math.round(this.emberMaxCount * profile.emberRatio))
+    this.fireEffects?.setQualityScale(profile.fireScale)
+    this.particleAssembly?.setQualityScale(profile.assemblyScale)
+    this.realms?.setQualityScale(profile.fireScale)
 
-    this.skyMat.uniforms.uNebulaQuality.value = nebulaQ
-    this.starGeo?.setDrawRange(0, Math.round(this.starMaxCount * starRatio))
-    this.dustGeo?.setDrawRange(0, Math.round(this.dustMaxCount * dustRatio))
-    this.reactiveGeo?.setDrawRange(0, Math.round(this.reactiveMaxCount * reactRatio))
-    this.emberGeo?.setDrawRange(0, Math.round(this.emberMaxCount * emberRatio))
-    this.fireEffects?.setQualityScale(fireScale)
-    this.particleAssembly?.setQualityScale(fireScale)
-    this.realms?.setQualityScale(fireScale)
+    if (this.facialCatchlight) this.facialCatchlight.visible = profile.secondaryLightsEnabled
+    if (this.warmFillLight) this.warmFillLight.visible = profile.secondaryLightsEnabled
+    if (this.shaftRimLight) this.shaftRimLight.visible = profile.secondaryLightsEnabled
 
-    // Keep the active render pipeline (composer vs direct) consistent across quality tiers
-    // and disable bloom on mobile GPUs to avoid 12+ full-screen FBO passes per frame.
-    if (!updateRendererTargets) {
-      this.bloomActive = !this.isMobile && this.bloomSupported && tier !== 'performance'
-    }
+    this.bloomActive = this.bloomSupported && profile.bloomEnabled
 
     if (updateRendererTargets) {
       const w = window.innerWidth
       const h = Math.max(window.innerHeight, 1)
       const dpr = Math.min(window.devicePixelRatio || 1, this.currentDprCap)
-      this.renderer.setPixelRatio(dpr)
-      this.renderer.setSize(w, h, false)
-      this.composer?.setPixelRatio(dpr)
-      this.composer?.setSize(w, h)
+      if (Math.abs(this.renderer.getPixelRatio() - dpr) > 0.02) {
+        this.renderer.setPixelRatio(dpr)
+        this.renderer.setSize(w, h, false)
+        this.composer?.setPixelRatio(dpr)
+        this.composer?.setSize(w, h)
+      }
       if (this.bloomPass) {
-        const bloomDiv = tier === 'high' ? 2 : 3
         this.bloomPass.resolution.set(
-          Math.max(1, Math.floor(w / bloomDiv)),
-          Math.max(1, Math.floor(h / bloomDiv))
+          Math.max(1, Math.floor(w / profile.bloomDiv)),
+          Math.max(1, Math.floor(h / profile.bloomDiv))
         )
-        this.bloomPass.strength = tier === 'performance' ? 0.16 : tier === 'balanced' ? 0.24 : this.isMobile ? 0.28 : 0.34
+        this.bloomPass.strength = profile.bloomStrength
       }
       this.starMat.uniforms.uPixelRatio.value = dpr
       this.dustMat.uniforms.uPixelRatio.value = dpr
@@ -2116,6 +2108,7 @@ export class PhoenixEngine {
       this.realms?.setPixelRatio(dpr)
       this.goldenFeather?.setPixelRatio(dpr)
     }
+    void tier
   }
 
   private handleVisibilityChange = (): void => {
@@ -2168,39 +2161,8 @@ export class PhoenixEngine {
     }
   }
 
-  private adaptQualityForFps(fps: number): void {
-    if (this.isSoftwareGl || document.hidden) return
-
-    // Gradual downgrade with hysteresis so short GC/tab spikes never cause sudden quality flashes
-    if (this.qualityTier === 'high' && fps < 52) {
-      this.lowFpsStrikes++
-      this.highFpsStreak = 0
-      if (this.lowFpsStrikes >= 2) {
-        this.lowFpsStrikes = 0
-        this.applyQualityTier('balanced', true)
-      }
-    } else if (this.qualityTier === 'balanced' && fps < 44) {
-      this.lowFpsStrikes++
-      this.highFpsStreak = 0
-      if (this.lowFpsStrikes >= 2) {
-        this.lowFpsStrikes = 0
-        this.applyQualityTier('performance', true)
-      }
-    } else if (fps >= 58) {
-      this.lowFpsStrikes = 0
-      this.highFpsStreak++
-      // Gently promote balanced -> high after 6 consecutive steady 58+ FPS seconds;
-      // avoid oscillating back out of performance tier to keep rendering rock-steady.
-      if (this.highFpsStreak >= 6) {
-        this.highFpsStreak = 0
-        if (this.qualityTier === 'balanced' && !this.isMobile) {
-          this.applyQualityTier('high', true)
-        }
-      }
-    } else {
-      this.lowFpsStrikes = Math.max(0, this.lowFpsStrikes - 1)
-      this.highFpsStreak = 0
-    }
+  private adaptQualityForFps(fps: number, nowMs: number): void {
+    devicePerformanceManager.evaluateWindowFps(fps, nowMs, document.hidden)
   }
 
   private startLoop(): void {
@@ -2381,7 +2343,7 @@ export class PhoenixEngine {
             this.fpsEstimate = Math.round((this.frameCounter * 1000) / (now - this.fpsWindowStart))
             this.frameCounter = 0
             this.fpsWindowStart = now
-            this.adaptQualityForFps(this.fpsEstimate)
+            this.adaptQualityForFps(this.fpsEstimate, now)
 
             // Gracefully step down rendering load if real hardware sustains <20 fps after warmup
             // instead of aborting the user's 3D intro unexpectedly.
@@ -3124,7 +3086,7 @@ export class PhoenixEngine {
 
         this.frameCounter++
         const now = performance.now()
-        this.perfMonitor.recordFrame(
+        const perfSnapshot = this.perfMonitor.recordFrame(
           now,
           this.qualityTier,
           this.renderer.getPixelRatio(),
@@ -3134,11 +3096,19 @@ export class PhoenixEngine {
           flight.state,
           flight.speed
         )
+        devicePerformanceManager.recordFrameTime(perfSnapshot.frameTimeMs)
+        const inCriticalTransition = Boolean(
+          this.ashesIntroActive ||
+            featherSample?.active ||
+            (this.inIntroZone && this.introProgress > 0.05 && this.introProgress < 0.96)
+        )
+        devicePerformanceManager.setTransitionLock(inCriticalTransition, now)
+
         if (now - this.fpsWindowStart > 1000) {
           this.fpsEstimate = Math.round((this.frameCounter * 1000) / (now - this.fpsWindowStart))
           this.frameCounter = 0
           this.fpsWindowStart = now
-          this.adaptQualityForFps(this.fpsEstimate)
+          this.adaptQualityForFps(this.fpsEstimate, now)
         }
       }
 
@@ -3153,14 +3123,17 @@ export class PhoenixEngine {
   }
 
   private emitDiagnostics(): void {
+    const telemetry = devicePerformanceManager.getTelemetry()
     this.onDiagnostics?.({
       mode: this.config.mode,
       webglAvailable: true,
       isMobile: this.isMobile,
       viewportTier: this.viewportTier,
       qualityTier: this.qualityTier,
+      qualityPreference: telemetry.preference,
       fpsEstimate: this.fpsEstimate,
       avgFrameTimeMs: this.perfMonitor.snapshot.avgFrameTimeMs,
+      onePercentLowFps: telemetry.onePercentLowFps,
       assetStatus: this.assetStatus,
       activeScene: this.activeSceneId,
       activeModelUrl: this.activeModelUrl,
@@ -3170,6 +3143,8 @@ export class PhoenixEngine {
 
   public dispose(): void {
     this.isDisposed = true
+    this.unsubscribePerfManager?.()
+    this.unsubscribePerfManager = null
     cancelAnimationFrame(this.rafId)
     window.clearTimeout(this.timerId)
     window.clearTimeout(this.resizeDebounceId)

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type MutableRefObject } from 'react'
+import { devicePerformanceManager } from '../engine/DevicePerformanceManager'
 
 export interface AwakeningPointerState {
   /** Normalized cursor coordinates in [-1, 1] relative to viewport center */
@@ -255,7 +256,11 @@ export function AwakeningCanvas({
       height = window.innerHeight
       isMobile = width < 640
       isTablet = width >= 640 && width < 1024
-      const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.75)
+      devicePerformanceManager.updateViewport(width, height)
+      const dpr = Math.min(
+        window.devicePixelRatio || 1,
+        devicePerformanceManager.getProfile().awakeningDprCap
+      )
       canvas.width = Math.max(1, Math.floor(width * dpr))
       canvas.height = Math.max(1, Math.floor(height * dpr))
       canvas.style.width = `${width}px`
@@ -265,12 +270,13 @@ export function AwakeningCanvas({
 
     configureSize()
 
-    // Adaptive entity counts by viewport tier (guarantees silky 60 FPS across devices)
-    const dustCount = isMobile ? 42 : isTablet ? 72 : 112
-    const sparkCount = isMobile ? 22 : isTablet ? 36 : 52
-    const orbiterCount = isMobile ? 16 : isTablet ? 26 : 40
-    const featherCount = isMobile ? 34 : isTablet ? 56 : 88
-    const burstCount = isMobile ? 32 : isTablet ? 46 : 64
+    // Adaptive entity counts by viewport tier & central DevicePerformanceManager profile
+    const pScale = devicePerformanceManager.getProfile().awakeningParticleScale
+    const dustCount = Math.max(18, Math.round((isMobile ? 42 : isTablet ? 72 : 112) * pScale))
+    const sparkCount = Math.max(10, Math.round((isMobile ? 22 : isTablet ? 36 : 52) * pScale))
+    const orbiterCount = Math.max(8, Math.round((isMobile ? 16 : isTablet ? 26 : 40) * pScale))
+    const featherCount = Math.max(18, Math.round((isMobile ? 34 : isTablet ? 56 : 88) * pScale))
+    const burstCount = Math.max(14, Math.round((isMobile ? 32 : isTablet ? 46 : 64) * pScale))
 
     const dust: DustParticle[] = Array.from({ length: dustCount }, (_, i) => ({
       x: ((i * 73.137) % 100) / 100,
