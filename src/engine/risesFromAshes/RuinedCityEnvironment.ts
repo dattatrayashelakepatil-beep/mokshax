@@ -1001,6 +1001,7 @@ export class RuinedCityEnvironment {
       }
 
       const subMatrix = new THREE.Matrix4()
+      const stagedMeshes: THREE.Object3D[] = []
       for (const [kitName, worldMatrices] of placementsByKit.entries()) {
         const rootNode = gltf.scene.getObjectByName(kitName)
         if (!rootNode || worldMatrices.length === 0) continue
@@ -1026,12 +1027,13 @@ export class RuinedCityEnvironment {
             inst.setMatrixAt(i, subMatrix)
           }
           inst.instanceMatrix.needsUpdate = true
-          this.blenderKitGroup.add(inst)
+          stagedMeshes.push(inst)
         })
       }
 
       this.legacyRuinGroup.visible = false
       this.blenderKitGroup.visible = true
+      await this.attachObjectsProgressively(stagedMeshes, 2)
     } catch (err) {
       dracoLoader.dispose()
       console.warn('[RuinedCityEnvironment] Blender ruins kit unavailable, keeping procedural ruins:', err)
@@ -1080,6 +1082,7 @@ export class RuinedCityEnvironment {
 
       const dummy = new THREE.Object3D()
       const subMatrix = new THREE.Matrix4()
+      const stagedHouses: THREE.Object3D[] = []
 
       for (const { nodeName, spots } of placementsByNode) {
         const rootNode = gltf.scene.getObjectByName(nodeName)
@@ -1117,12 +1120,31 @@ export class RuinedCityEnvironment {
             inst.setMatrixAt(i, subMatrix)
           }
           inst.instanceMatrix.needsUpdate = true
-          this.blenderKitGroup.add(inst)
+          stagedHouses.push(inst)
         })
       }
+
+      await this.attachObjectsProgressively(stagedHouses, 2)
     } catch (err) {
       dracoLoader.dispose()
       console.warn('[RuinedCityEnvironment] Ruined houses GLB unavailable:', err)
+    }
+  }
+
+  private async attachObjectsProgressively(
+    objects: readonly THREE.Object3D[],
+    batchSize = 2
+  ): Promise<void> {
+    if (objects.length === 0 || this.disposed) return
+    for (let i = 0; i < objects.length; i += batchSize) {
+      if (this.disposed) return
+      const end = Math.min(objects.length, i + batchSize)
+      for (let j = i; j < end; j++) {
+        this.blenderKitGroup.add(objects[j])
+      }
+      if (end < objects.length && typeof window !== 'undefined' && window.requestAnimationFrame) {
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+      }
     }
   }
 

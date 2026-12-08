@@ -1,6 +1,7 @@
 import {
   Component,
   lazy,
+  startTransition,
   Suspense,
   type ReactNode,
   useCallback,
@@ -449,8 +450,18 @@ export function App() {
           trigger: el,
           start: 'top 56%',
           end: 'bottom 44%',
-          onEnter: () => setActiveScene(sceneName),
-          onEnterBack: () => setActiveScene(sceneName),
+          onEnter: () => {
+            engineRef.current?.setScene(sceneName)
+            startTransition(() => {
+              setActiveScene((prev) => (prev === sceneName ? prev : sceneName))
+            })
+          },
+          onEnterBack: () => {
+            engineRef.current?.setScene(sceneName)
+            startTransition(() => {
+              setActiveScene((prev) => (prev === sceneName ? prev : sceneName))
+            })
+          },
         })
       })
 
@@ -541,7 +552,9 @@ export function App() {
                       : p < 0.88
                         ? 'disintegration'
                         : 'reveal'
-            bridgeEl.dataset.featherPhase = phase
+            if (bridgeEl.dataset.featherPhase !== phase) {
+              bridgeEl.dataset.featherPhase = phase
+            }
             engineRef.current?.setScrollState({
               featherProgress: p,
               featherBridgeIndex: bridgeIdx,
