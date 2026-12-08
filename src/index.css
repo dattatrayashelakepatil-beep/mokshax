@@ -705,6 +705,48 @@
   background: #f2a33a;
 }
 
+@keyframes moksha-ember-pulse {
+  0%,
+  100% {
+    opacity: 0.68;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes moksha-ash-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  20% {
+    opacity: 0.45;
+  }
+  80% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--ash-dx, 14px), -48px, 0);
+  }
+}
+
+.moksha-ember-anim {
+  animation: moksha-ember-pulse 3.4s ease-in-out infinite;
+}
+
+.moksha-ash-anim {
+  animation: moksha-ash-drift var(--ash-dur, 7.5s) linear var(--ash-delay, 0s) infinite;
+}
+
+.moksha-loader-paused .moksha-ember-anim,
+.moksha-loader-paused .moksha-ash-anim {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ticker-track-left,
   .ticker-track-right,
@@ -713,7 +755,9 @@
   .audio-bar-3,
   .loader-ring-spin,
   .awakening-ring-slow,
-  .awakening-ring-counter {
+  .awakening-ring-counter,
+  .moksha-ember-anim,
+  .moksha-ash-anim {
     animation: none;
   }
 

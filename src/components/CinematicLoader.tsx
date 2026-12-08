@@ -1,6 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { AwakeningCanvas, type AwakeningPointerState } from './AwakeningCanvas'
+import { devicePerformanceManager } from '../engine/DevicePerformanceManager'
+import {
+  hasCompletedAwakeningVisit,
+  markAwakeningVisitCompleted,
+  resolveLoaderVisualStrategy,
+} from '../engine/loadingMediaPolicy'
 import { soundEngine } from '../engine/SoundEngine'
 import type { EngineLoadState } from '../engine/types'
 import { MokshaButton } from './ui/MokshaButton'
@@ -17,54 +22,46 @@ interface CinematicLoaderProps {
   isOpenworld?: boolean
 }
 
-const OUTER_CIRCUMFERENCE = 2 * Math.PI * 194
-const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * 172
-const INNER_CIRCUMFERENCE = 2 * Math.PI * 144
+// 14 deterministic, ultra-lightweight ash specks (strictly < 20 animated DOM nodes total)
+const ASH_SPECKS: ReadonlyArray<{
+  left: string
+  top: string
+  size: number
+  dx: string
+  dur: string
+  delay: string
+  warm: boolean
+}> = [
+  { left: '14%', top: '62%', size: 2, dx: '14px', dur: '7.2s', delay: '0s', warm: false },
+  { left: '24%', top: '74%', size: 2, dx: '-10px', dur: '8.4s', delay: '-2.1s', warm: false },
+  { left: '34%', top: '54%', size: 2, dx: '12px', dur: '6.8s', delay: '-4.0s', warm: true },
+  { left: '43%', top: '68%', size: 3, dx: '-8px', dur: '7.6s', delay: '-1.3s', warm: true },
+  { left: '52%', top: '58%', size: 2, dx: '10px', dur: '6.4s', delay: '-3.2s', warm: true },
+  { left: '61%', top: '70%', size: 2, dx: '-12px', dur: '8.1s', delay: '-0.8s', warm: true },
+  { left: '72%', top: '56%', size: 2, dx: '15px', dur: '7.4s', delay: '-2.7s', warm: false },
+  { left: '84%', top: '66%', size: 2, dx: '-14px', dur: '8.8s', delay: '-5.1s', warm: false },
+  { left: '19%', top: '42%', size: 2, dx: '11px', dur: '7.9s', delay: '-1.9s', warm: false },
+  { left: '38%', top: '38%', size: 2, dx: '-9px', dur: '7.1s', delay: '-4.6s', warm: true },
+  { left: '58%', top: '40%', size: 2, dx: '9px', dur: '6.9s', delay: '-2.4s', warm: true },
+  { left: '77%', top: '44%', size: 2, dx: '-11px', dur: '8.2s', delay: '-3.8s', warm: false },
+  { left: '48%', top: '78%', size: 2, dx: '8px', dur: '7.5s', delay: '-0.5s', warm: true },
+  { left: '66%', top: '80%', size: 2, dx: '-10px', dur: '8.6s', delay: '-4.2s', warm: false },
+]
 
-// Precomputed 72 engraved astrolabe ticks around the Celestial Ring (0..355 deg in 5 deg steps)
-const ASTROLABE_TICKS = Array.from({ length: 72 }, (_, idx) => {
-  const angleRad = ((idx * 5 - 90) * Math.PI) / 180
-  const isMajor = idx % 6 === 0
-  const isCardinal = idx % 18 === 0
-  const rInner = isCardinal ? 182 : isMajor ? 186 : 190
-  const rOuter = isCardinal ? 202 : isMajor ? 199 : 196
-  return {
-    x1: 220 + Math.cos(angleRad) * rInner,
-    y1: 220 + Math.sin(angleRad) * rInner,
-    x2: 220 + Math.cos(angleRad) * rOuter,
-    y2: 220 + Math.sin(angleRad) * rOuter,
-    isMajor,
-    isCardinal,
-  }
-})
-
-// 8 restrained ancient celestial geometry markers around the outer ring
-const CELESTIAL_GLYPHS = Array.from({ length: 8 }, (_, idx) => {
-  const deg = idx * 45
-  const rad = ((deg - 90) * Math.PI) / 180
-  return {
-    x: 220 + Math.cos(rad) * 207,
-    y: 220 + Math.sin(rad) * 207,
-    deg,
-    cardinal: idx % 2 === 0,
-  }
-})
-
-const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
-const smoothstep = (edge0: number, edge1: number, x: number) => {
-  const t = clamp01((x - edge0) / (edge1 - edge0))
-  return t * t * (3 - 2 * t)
+function formatSubtleStage(stage: string, phase: EngineLoadState['phase']): string {
+  if (phase === 'error') return 'Connection interrupted'
+  if (phase === 'void' || phase === 'energy') return 'Preparing the world'
+  if (phase === 'reconstruct') return 'Awakening the Phoenix'
+  if (phase === 'ignite' || phase === 'ready') return 'Opening the passage'
+  return stage || 'Preparing the world'
 }
 
 /**
- * THE AWAKENING — MOKSHA X Tenth Edition Cinematic Loading Experience.
+ * THE AWAKENING — Ultra-Lightweight CSS-Only "Ashes to Ember" Loading Screen.
  *
- * Driven strictly by real asset loading (GLB byte download, Phoenix mesh/particle
- * reconstruction, shader warm-up, and typography readiness). Replaces conventional
- * loading bars with an ancient Celestial Ring integrated directly with progress,
- * sculpted converging Phoenix feathers, an awakening Phoenix silhouette, subtle
- * cursor field response, optional Web Audio cues (muted by default), and a clean
- * energy burst handoff into the existing MOKSHA X cosmos intro.
+ * Zero Three.js, zero WebGL, zero Canvas 2D, zero JS animation loops, zero blur
+ * or box-shadow animations, and strictly <= 15 animated DOM nodes using only
+ * CSS transform and opacity so PhoenixEngine has full CPU/GPU priority.
  */
 export function CinematicLoader({
   loadState,
@@ -72,58 +69,50 @@ export function CinematicLoader({
   onDismissFallback,
   forceReducedMotion = false,
   onOpaqueChange,
-  isOpenworld = false,
 }: CinematicLoaderProps) {
   const [systemReducedMotion, setSystemReducedMotion] = useState(() => {
     if (typeof window === 'undefined') return false
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches
   })
   const reducedMotion = forceReducedMotion || systemReducedMotion
-  const [displayPct, setDisplayPct] = useState(() => Math.round(loadState.progress))
-  const [bursting, setBursting] = useState(false)
+
+  const [tier, setTier] = useState(() => devicePerformanceManager.getProfile().tier)
+  const [isRepeatVisit] = useState(() => hasCompletedAwakeningVisit())
+  const [tabHidden, setTabHidden] = useState(() =>
+    typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false
+  )
+
+  const capabilities = useMemo(() => devicePerformanceManager.getCapabilities(), [])
+  const strategy = useMemo(
+    () =>
+      resolveLoaderVisualStrategy({
+        tier,
+        reducedMotion,
+        saveData: capabilities.saveData,
+        isRepeatVisit,
+      }),
+    [tier, reducedMotion, capabilities.saveData, isRepeatVisit]
+  )
+
   const [exiting, setExiting] = useState(false)
   const [unmounted, setUnmounted] = useState(false)
-  const [showFallbackSkip, setShowFallbackSkip] = useState(false)
-
-  useEffect(() => {
-    onOpaqueChange?.(!exiting && !unmounted)
-  }, [exiting, unmounted, onOpaqueChange])
-
-  // Live animation refs (zero React re-renders per frame inside AwakeningCanvas)
-  const targetProgressRef = useRef(clamp01(loadState.progress / 100))
-  const smoothProgressRef = useRef(clamp01(loadState.progress / 100))
-  const burstRef = useRef(0)
-  const ringRadiusRef = useRef(172)
-  const pointerRef = useRef<AwakeningPointerState>({
-    x: 0,
-    y: 0,
-    vx: 0,
-    vy: 0,
-    active: false,
-    energy: 0,
-  })
-
-  // Imperative DOM refs for silky SVG ring & Phoenix reveal updates
-  const stageBoxRef = useRef<HTMLDivElement | null>(null)
-  const parallaxGroupRef = useRef<HTMLDivElement | null>(null)
-  const progressArcRef = useRef<SVGCircleElement | null>(null)
-  const counterArcRef = useRef<SVGCircleElement | null>(null)
-  const sparkNodeRef = useRef<SVGCircleElement | null>(null)
-  const phoenixGroupRef = useRef<SVGGElement | null>(null)
-  const leftWingRef = useRef<SVGGElement | null>(null)
-  const rightWingRef = useRef<SVGGElement | null>(null)
-  const crownGlowRef = useRef<SVGGElement | null>(null)
-  const eyesGlowRef = useRef<SVGGElement | null>(null)
   const climaxTriggeredRef = useRef(false)
-  const readyRef = useRef(loadState.ready)
-  const exitingRef = useRef(false)
-  const burstStartTimeRef = useRef(0)
 
+  // Keep tier in sync with DevicePerformanceManager
   useEffect(() => {
-    readyRef.current = loadState.ready
-    targetProgressRef.current = loadState.ready ? 1 : clamp01(loadState.progress / 100)
-  }, [loadState.progress, loadState.ready])
+    return devicePerformanceManager.subscribe((profile) => {
+      setTier(profile.tier)
+    })
+  }, [])
 
+  // Pause decorative CSS animations automatically when browser tab is hidden
+  useEffect(() => {
+    const onVis = () => setTabHidden(document.visibilityState === 'hidden')
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [])
+
+  // Track OS prefers-reduced-motion changes
   useEffect(() => {
     if (forceReducedMotion) return undefined
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -132,542 +121,139 @@ export function CinematicLoader({
     return () => mq.removeEventListener('change', onChange)
   }, [forceReducedMotion])
 
-  // Keep Canvas2D ring radius synchronized with the rendered SVG Celestial Ring size
-  useEffect(() => {
-    const el = stageBoxRef.current
-    if (!el) return
-    const updateRadius = () => {
-      const rect = el.getBoundingClientRect()
-      // SVG viewBox is 440x440 and outer celestial ring radius is 194 -> 194/440 = 0.4409
-      ringRadiusRef.current = Math.max(64, rect.width * 0.4409)
-    }
-    updateRadius()
-    const ro = new ResizeObserver(updateRadius)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-
-  // Safety valve: if network stalls > 8.5s without completing, allow graceful continuation
-  useEffect(() => {
-    if (loadState.ready) return undefined
-    const timer = window.setTimeout(() => setShowFallbackSkip(true), 8500)
-    return () => window.clearTimeout(timer)
-  }, [loadState.ready])
-
-  // Unified 60 FPS choreography loop driving smooth real progress, Celestial Ring arcs,
-  // unfolding Phoenix silhouette, subtle pointer parallax, and completion burst handoff
-  useEffect(() => {
-    if (unmounted) return undefined
-
-    let rafId = 0
-    let lastTime = performance.now()
-    let lastShownPct = -1
-
-    const applySvgVisuals = (p: number, burst: number) => {
-      // 1. Primary golden progress arc along r=172
-      if (progressArcRef.current) {
-        const dashOffset = PROGRESS_CIRCUMFERENCE * (1 - Math.max(0.015, p))
-        progressArcRef.current.style.strokeDashoffset = dashOffset.toFixed(2)
-      }
-
-      // 2. Counter-flowing crimson-amber inner segment along r=144
-      if (counterArcRef.current) {
-        const innerFill = smoothstep(0.16, 0.98, p)
-        const dashOffset = INNER_CIRCUMFERENCE * (1 - innerFill * 0.72)
-        counterArcRef.current.style.strokeDashoffset = dashOffset.toFixed(2)
-        counterArcRef.current.style.opacity = (0.18 + innerFill * 0.65).toFixed(3)
-      }
-
-      // 3. Leading molten spark orb riding the tip of the golden progress arc
-      if (sparkNodeRef.current) {
-        const angle = -Math.PI * 0.5 + p * Math.PI * 2
-        const sx = 220 + Math.cos(angle) * 172
-        const sy = 220 + Math.sin(angle) * 172
-        sparkNodeRef.current.setAttribute('cx', sx.toFixed(2))
-        sparkNodeRef.current.setAttribute('cy', sy.toFixed(2))
-        sparkNodeRef.current.style.opacity = (
-          (0.35 + p * 0.65) *
-          clamp01(1 - burst * 1.4)
-        ).toFixed(3)
-      }
-
-      // 4. Awakening Phoenix silhouette: coalesces from feathers (0.64 -> 1.00)
-      const silhouetteReveal = reducedMotion ? Math.max(0.42, p) : smoothstep(0.62, 0.96, p)
-      const wingUnfold = reducedMotion ? 1 : smoothstep(0.68, 0.98, p)
-      const crownIgnite = reducedMotion ? Math.max(0.5, p) : smoothstep(0.76, 0.99, p)
-      const eyesIgnite = reducedMotion ? (p > 0.85 ? 1 : 0.4) : smoothstep(0.84, 1.0, p)
-
-      if (phoenixGroupRef.current) {
-        const scale = 0.84 + silhouetteReveal * 0.16 + burst * 0.12
-        const opacity = clamp01(silhouetteReveal * (1 - burst * 0.65))
-        phoenixGroupRef.current.style.opacity = opacity.toFixed(3)
-        phoenixGroupRef.current.style.transform = `scale(${scale.toFixed(4)})`
-      }
-
-      // Dynamic wing unfolding (tucked -> soaring majestically outward)
-      const wingSpreadX = 0.56 + wingUnfold * 0.44 + burst * 0.08
-      const wingTiltDeg = (1 - wingUnfold) * 16 - burst * 5
-      if (leftWingRef.current) {
-        leftWingRef.current.style.transform = `scaleX(${wingSpreadX.toFixed(4)}) rotate(${wingTiltDeg.toFixed(2)}deg)`
-      }
-      if (rightWingRef.current) {
-        rightWingRef.current.style.transform = `scaleX(${wingSpreadX.toFixed(4)}) rotate(${(-wingTiltDeg).toFixed(2)}deg)`
-      }
-
-      if (crownGlowRef.current) {
-        crownGlowRef.current.style.opacity = (0.15 + crownIgnite * 0.85).toFixed(3)
-      }
-
-      if (eyesGlowRef.current) {
-        eyesGlowRef.current.style.opacity = (eyesIgnite * (1 + burst * 0.35)).toFixed(3)
-      }
-
-      // Subtle interactive parallax on the centerpiece
-      if (parallaxGroupRef.current && !reducedMotion) {
-        const px = pointerRef.current.x * 6.5
-        const py = pointerRef.current.y * 5.0
-        parallaxGroupRef.current.style.transform = `translate3d(${px.toFixed(2)}px, ${py.toFixed(2)}px, 0)`
-      }
-    }
-
-    const tick = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000))
-      lastTime = now
-
-      const target = targetProgressRef.current
-      if (reducedMotion) {
-        smoothProgressRef.current = target
-      } else {
-        // Adaptive smooth lerp: quick catch-up on fast networks, velvety glide on slow networks
-        const gap = target - smoothProgressRef.current
-        const speed = readyRef.current ? 9.5 : 5.5
-        smoothProgressRef.current += gap * Math.min(1, dt * speed)
-        if (Math.abs(target - smoothProgressRef.current) < 0.003) {
-          smoothProgressRef.current = target
-        }
-      }
-
-      const currentP = clamp01(smoothProgressRef.current)
-      const roundedPct = Math.round(currentP * 100)
-      if (roundedPct !== lastShownPct) {
-        lastShownPct = roundedPct
-        setDisplayPct(roundedPct)
-      }
-
-      // Trigger controlled completion burst once real loading is ready and display reaches >= 98.5%
-      if (readyRef.current && !climaxTriggeredRef.current && currentP >= 0.985) {
-        climaxTriggeredRef.current = true
-        smoothProgressRef.current = 1
-        setDisplayPct(100)
-        soundEngine.playAwakeningClimax()
-
-        if (reducedMotion) {
-          exitingRef.current = true
-          setExiting(true)
-          window.setTimeout(() => setUnmounted(true), 260)
-        } else {
-          burstStartTimeRef.current = now
-          setBursting(true)
-        }
-      }
-
-      // Advance completion energy & ember burst (~680ms total -> seamless fade into cosmic intro)
-      if (burstStartTimeRef.current > 0 && !reducedMotion) {
-        const burstElapsed = (now - burstStartTimeRef.current) / 680
-        burstRef.current = clamp01(burstElapsed)
-        if (burstElapsed >= 0.36 && !exitingRef.current) {
-          exitingRef.current = true
-          setExiting(true)
-        }
-        if (burstElapsed >= 1.05) {
-          setUnmounted(true)
-          return
-        }
-      }
-
-      applySvgVisuals(currentP, burstRef.current)
-      rafId = window.requestAnimationFrame(tick)
-    }
-
-    rafId = window.requestAnimationFrame(tick)
-    return () => window.cancelAnimationFrame(rafId)
-  }, [reducedMotion, unmounted])
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (reducedMotion) return
-    const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1
-    const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1
-    const prev = pointerRef.current
-    prev.vx = nx - prev.x
-    prev.vy = ny - prev.y
-    prev.x = nx
-    prev.y = ny
-    prev.active = true
-  }
-
-  const handlePointerLeave = () => {
-    pointerRef.current.active = false
-  }
-
   // Notify parent when opaque loader covers the viewport
   useEffect(() => {
     onOpaqueChange?.(!exiting && !unmounted)
   }, [exiting, unmounted, onOpaqueChange])
 
+  // Transition immediately when real assets & shaders are ready (zero artificial delay)
+  useEffect(() => {
+    if (!loadState.ready || climaxTriggeredRef.current || unmounted) return undefined
+    climaxTriggeredRef.current = true
+    markAwakeningVisitCompleted()
+    soundEngine.playAwakeningClimax()
+    setExiting(true)
+
+    const unmountTimer = window.setTimeout(() => {
+      setUnmounted(true)
+    }, strategy.transitionMs)
+
+    return () => window.clearTimeout(unmountTimer)
+  }, [loadState.ready, strategy.transitionMs, unmounted])
+
   if (unmounted) return null
+
+  const subtleStage = formatSubtleStage(loadState.stage, loadState.phase)
+  const visibleAsh = strategy.ashCount > 0 ? ASH_SPECKS.slice(0, strategy.ashCount) : []
 
   return (
     <div
       role="status"
       aria-live="polite"
-      aria-label="The Awakening — Loading MOKSHA X Tenth Edition"
-      onPointerMove={handlePointerMove}
-      onPointerLeave={handlePointerLeave}
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-between overflow-hidden bg-[#080604] px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] select-none transition-[opacity,transform] duration-500 ease-out ${
-        exiting
-          ? 'opacity-0 scale-[1.03] pointer-events-none'
-          : 'opacity-100 scale-100'
-      }`}
+      aria-label="MOKSHA X — The 10th Edition"
+      data-loader-mode={strategy.mode}
+      data-loader-exiting={exiting ? 'true' : 'false'}
+      style={{ transitionDuration: `${strategy.transitionMs}ms` }}
+      className={`fixed inset-0 z-[100] flex flex-col justify-between overflow-hidden bg-[#080604] px-5 sm:px-8 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] select-none transition-opacity ease-out ${
+        tabHidden ? 'moksha-loader-paused' : ''
+      } ${exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
     >
-      {/* Lightweight 60 FPS Canvas2D Cosmos, Ember, Filaments, Feathers & Completion Burst */}
-      <AwakeningCanvas
-        progressRef={smoothProgressRef}
-        burstRef={burstRef}
-        pointerRef={pointerRef}
-        ringRadiusRef={ringRadiusRef}
-        reducedMotion={reducedMotion}
-      />
+      {/* LAYER 1: Sparse CSS-only drifting ash specks (0..14 nodes, transform + opacity only) */}
+      {visibleAsh.length > 0 && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          {visibleAsh.map((speck, idx) => (
+            <span
+              key={idx}
+              className={`moksha-ash-anim absolute rounded-full ${
+                speck.warm ? 'bg-[#E8C98D]' : 'bg-[#B6A28E]'
+              }`}
+              style={
+                {
+                  left: speck.left,
+                  top: speck.top,
+                  width: `${speck.size}px`,
+                  height: `${speck.size}px`,
+                  '--ash-dx': speck.dx,
+                  '--ash-dur': speck.dur,
+                  '--ash-delay': speck.delay,
+                } as CSSProperties
+              }
+            />
+          ))}
+        </div>
+      )}
 
-      {/* Subtle Obsidian Vignette Framing */}
+      {/* LAYER 2: Single central glowing amber ember (static radial gradient + transform/opacity pulse) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 46%, transparent 34%, rgba(8, 6, 4, 0.62) 76%, rgba(8, 6, 4, 0.95) 100%)',
-        }}
-      />
-
-      {/* TOP IDENTITY HEADER */}
-      <header className="relative z-10 flex flex-col items-center text-center pt-1 sm:pt-3">
-        <span className="font-display text-sm font-medium tracking-[0.14em] text-[#FFF0D6]">
-          MOKSHA <span className="text-gold">X</span>
-        </span>
-        <p className="mt-1.5 font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.12em] text-[#A98743]">
-          {isOpenworld ? 'Ashes Realm · NIT Agartala' : 'Tenth Edition · NIT Agartala'}
-        </p>
-      </header>
-
-      {/* CENTERPIECE — ANCIENT CELESTIAL RING + AWAKENING PHOENIX SILHOUETTE */}
-      <div className="relative z-10 flex flex-1 w-full items-center justify-center my-1 sm:my-2 min-h-0">
+        className="pointer-events-none absolute inset-0 flex items-center justify-center"
+      >
         <div
-          ref={stageBoxRef}
-          className="relative flex items-center justify-center w-[min(74vw,44svh,420px)] h-[min(74vw,44svh,420px)] sm:w-[min(60vw,48svh,440px)] sm:h-[min(60vw,48svh,440px)]"
+          className="relative flex items-center justify-center"
+          style={{ transform: 'translateY(-6%)' }}
         >
           <div
-            ref={parallaxGroupRef}
-            className="relative w-full h-full will-change-transform"
-          >
-            {/* Ancient Celestial Ring & Integrated Radial Progress Arcs */}
-            <svg
-              viewBox="0 0 440 440"
-              className="absolute inset-0 w-full h-full overflow-visible"
-              aria-hidden="true"
-            >
-              {/* Outer Engraved Astrolabe Track (Slow Clockwise Rotation) */}
-              <g className="awakening-ring-slow origin-center">
-                <circle
-                  cx="220"
-                  cy="220"
-                  r="194"
-                  fill="none"
-                  stroke="rgba(169, 135, 67, 0.24)"
-                  strokeWidth="0.9"
-                />
-                <circle
-                  cx="220"
-                  cy="220"
-                  r="194"
-                  fill="none"
-                  stroke="rgba(169, 135, 67, 0.42)"
-                  strokeWidth="1"
-                  strokeDasharray={`${(OUTER_CIRCUMFERENCE * 0.14).toFixed(1)} ${(OUTER_CIRCUMFERENCE * 0.11).toFixed(1)}`}
-                />
-
-                {/* 72 Engraved Degree Ticks */}
-                {ASTROLABE_TICKS.map((t, i) => (
-                  <line
-                    key={i}
-                    x1={t.x1.toFixed(1)}
-                    y1={t.y1.toFixed(1)}
-                    x2={t.x2.toFixed(1)}
-                    y2={t.y2.toFixed(1)}
-                    stroke={
-                      t.isCardinal
-                        ? 'rgba(169, 135, 67, 0.85)'
-                        : t.isMajor
-                          ? 'rgba(232, 201, 141, 0.36)'
-                          : 'rgba(169, 135, 67, 0.22)'
-                    }
-                    strokeWidth={t.isCardinal ? '1.3' : t.isMajor ? '0.9' : '0.6'}
-                  />
-                ))}
-
-                {/* 8 Restrained Celestial Geometry Markers */}
-                {CELESTIAL_GLYPHS.map((g, i) => (
-                  <g key={i} transform={`translate(${g.x.toFixed(1)}, ${g.y.toFixed(1)}) rotate(${g.deg})`}>
-                    {g.cardinal ? (
-                      <polygon
-                        points="0,-5 3.2,0 0,5 -3.2,0"
-                        fill="rgba(169, 135, 67, 0.86)"
-                        stroke="rgba(232, 201, 141, 0.55)"
-                        strokeWidth="0.6"
-                      />
-                    ) : (
-                      <circle
-                        cx="0"
-                        cy="0"
-                        r="1.9"
-                        fill="none"
-                        stroke="rgba(232, 201, 141, 0.42)"
-                        strokeWidth="0.9"
-                      />
-                    )}
-                  </g>
-                ))}
-              </g>
-
-              {/* Middle Orbital Rail — Primary Real-Progress Antique Gold Arc */}
-              <circle
-                cx="220"
-                cy="220"
-                r="172"
-                fill="none"
-                stroke="rgba(169, 135, 67, 0.18)"
-                strokeWidth="1"
-              />
-              <circle
-                ref={progressArcRef}
-                cx="220"
-                cy="220"
-                r="172"
-                fill="none"
-                stroke="#E8C98D"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeDasharray={PROGRESS_CIRCUMFERENCE.toFixed(2)}
-                strokeDashoffset={PROGRESS_CIRCUMFERENCE.toFixed(2)}
-                transform="rotate(-90 220 220)"
-              />
-
-              {/* Leading Warm White Spark Point Riding the Real Progress Arc */}
-              <circle
-                ref={sparkNodeRef}
-                cx="220"
-                cy="48"
-                r="2.8"
-                fill="#FFF0D6"
-              />
-
-              {/* Inner Orbital Track */}
-              <g className="awakening-ring-counter origin-center">
-                <circle
-                  cx="220"
-                  cy="220"
-                  r="144"
-                  fill="none"
-                  stroke="rgba(169, 135, 67, 0.34)"
-                  strokeWidth="0.9"
-                  strokeDasharray="6 9"
-                />
-                <circle
-                  cx="220"
-                  cy="220"
-                  r="116"
-                  fill="none"
-                  stroke="rgba(232, 201, 141, 0.1)"
-                  strokeWidth="0.7"
-                />
-              </g>
-              <circle
-                ref={counterArcRef}
-                cx="220"
-                cy="220"
-                r="144"
-                fill="none"
-                stroke="#A98743"
-                strokeWidth="1.25"
-                strokeLinecap="round"
-                strokeDasharray={INNER_CIRCUMFERENCE.toFixed(2)}
-                strokeDashoffset={INNER_CIRCUMFERENCE.toFixed(2)}
-                transform="rotate(90 220 220)"
-              />
-
-              {/* AWAKENING MOKSHA X PHOENIX SILHOUETTE */}
-              <g
-                ref={phoenixGroupRef}
-                style={{
-                  opacity: 0,
-                  transformOrigin: '220px 220px',
-                }}
-              >
-                <g ref={leftWingRef} style={{ transformOrigin: '214px 206px' }}>
-                  <path
-                    d="M214 205 C186 184 152 152 104 128 C120 148 136 164 156 174 C132 168 110 158 88 148 C108 172 132 188 160 196 C134 195 112 190 92 182 C116 204 146 216 182 218 C160 222 140 222 122 218 C146 234 176 238 208 228 Z"
-                    fill="#D95C18"
-                    fillOpacity="0.88"
-                    stroke="#E8C98D"
-                    strokeOpacity="0.55"
-                    strokeWidth="0.7"
-                  />
-                  <path
-                    d="M204 208 C176 190 146 168 112 146 M198 214 C168 202 138 190 104 178 M194 221 C168 219 144 214 120 206"
-                    fill="none"
-                    stroke="rgba(232, 201, 141, 0.55)"
-                    strokeWidth="0.85"
-                    strokeLinecap="round"
-                  />
-                </g>
-
-                <g ref={rightWingRef} style={{ transformOrigin: '226px 206px' }}>
-                  <path
-                    d="M226 205 C254 184 288 152 336 128 C320 148 304 164 284 174 C308 168 330 158 352 148 C332 172 308 188 280 196 C306 195 328 190 348 182 C324 204 294 216 258 218 C280 222 300 222 318 218 C294 234 264 238 232 228 Z"
-                    fill="#D95C18"
-                    fillOpacity="0.88"
-                    stroke="#E8C98D"
-                    strokeOpacity="0.55"
-                    strokeWidth="0.7"
-                  />
-                  <path
-                    d="M236 208 C264 190 294 168 328 146 M242 214 C272 202 302 190 336 178 M246 221 C272 219 296 214 320 206"
-                    fill="none"
-                    stroke="rgba(232, 201, 141, 0.55)"
-                    strokeWidth="0.85"
-                    strokeLinecap="round"
-                  />
-                </g>
-
-                <path
-                  d="M220 154 C213 166 209 182 210 198 C206 212 209 229 216 244 C205 268 195 292 184 316 C198 302 208 286 216 266 C216 290 215 316 220 342 C225 316 224 290 224 266 C232 286 242 302 256 316 C245 292 235 268 224 244 C231 229 234 212 230 198 C231 182 227 166 220 154 Z"
-                  fill="#F07822"
-                  fillOpacity="0.92"
-                  stroke="#E8C98D"
-                  strokeOpacity="0.55"
-                  strokeWidth="0.7"
-                />
-
-                <g ref={crownGlowRef}>
-                  <path
-                    d="M220 112 C215 127 215 142 220 157 C225 142 225 127 220 112 Z"
-                    fill="#FFF0D6"
-                  />
-                  <path
-                    d="M206 124 C205 138 209 149 216 159 C212 147 211 135 206 124 Z"
-                    fill="#E8C98D"
-                  />
-                  <path
-                    d="M234 124 C235 138 231 149 224 159 C228 147 229 135 234 124 Z"
-                    fill="#E8C98D"
-                  />
-                </g>
-
-                <g ref={eyesGlowRef} style={{ opacity: 0 }}>
-                  <ellipse cx="215.2" cy="166.5" rx="2.1" ry="1.2" transform="rotate(18 215.2 166.5)" fill="#FFF0D6" />
-                  <ellipse cx="224.8" cy="166.5" rx="2.1" ry="1.2" transform="rotate(-18 224.8 166.5)" fill="#FFF0D6" />
-                </g>
-              </g>
-            </svg>
-          </div>
+            className={`h-44 w-44 rounded-full ${
+              strategy.emberPulse ? 'moksha-ember-anim' : 'opacity-75'
+            }`}
+            style={{
+              background:
+                'radial-gradient(circle, rgba(255,240,214,0.22) 0%, rgba(240,120,34,0.16) 24%, rgba(8,6,4,0) 68%)',
+            }}
+          />
+          <span className="absolute h-2 w-2 rounded-full bg-[#FFF0D6]" />
         </div>
       </div>
 
-      {/* BOTTOM CINEMATIC TITLE & REAL MILESTONE READOUT */}
-      <footer className="relative z-10 flex flex-col items-center text-center max-w-xl w-full pb-2 sm:pb-4">
-        <h2
-          className={`type-section text-balance transition-colors duration-500 ${
-            bursting ? 'text-[#E8C98D]' : 'text-[#FFF0D6]'
-          }`}
+      {/* TOP BAR: Discreet Skip option */}
+      <header className="relative z-10 flex items-center justify-end">
+        <button
+          type="button"
+          onClick={() => {
+            markAwakeningVisitCompleted()
+            onDismissFallback()
+          }}
+          className="pointer-events-auto rounded-full border border-[#E8C98D]/25 bg-[#080604] px-4 py-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-[#E8C98D]/85 transition-colors duration-200 hover:border-[#E8C98D]/60 hover:text-[#FFF0D6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8C98D]"
         >
-          {isOpenworld ? 'RISES FROM THE ASHES' : 'THE AWAKENING'}
-        </h2>
+          Skip
+        </button>
+      </header>
 
-        {/* Openworld 4-Subsystem Readiness Strip */}
-        {isOpenworld && (
-          <div
-            aria-label="Openworld asset readiness"
-            className="mt-3.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 sm:gap-x-6"
-          >
-            {[
-              { label: 'Cosmos', done: displayPct >= 14 || loadState.ready },
-              { label: 'Phoenix', done: displayPct >= 62 || loadState.ready },
-              { label: 'Sanctuaries', done: displayPct >= 78 || loadState.ready },
-              { label: 'Crystals', done: displayPct >= 92 || loadState.ready },
-            ].map((item) => (
-              <div key={item.label} className="flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className={`h-1.5 w-1.5 rotate-45 transition-colors duration-300 ${
-                    item.done ? 'bg-[#E8C98D]' : 'bg-[#A98743]/30'
-                  }`}
-                />
-                <span
-                  className={`font-mono text-[10px] uppercase tracking-[0.16em] transition-colors duration-300 ${
-                    item.done ? 'text-[#E8C98D]' : 'text-[#A98743]/55'
-                  }`}
-                >
-                  {item.label}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+      {/* BOTTOM MINIMAL IDENTITY & GENUINE STAGE READOUT */}
+      <footer className="relative z-10 mx-auto flex w-full max-w-xl flex-col items-center text-center pb-3 sm:pb-6">
+        <h1 className="font-display text-2xl sm:text-4xl tracking-[0.28em] text-[#E8C98D]">
+          MOKSHA X
+        </h1>
+        <p className="mt-1.5 font-display text-[11px] sm:text-xs tracking-[0.34em] text-[#FFF0D6]/80">
+          THE 10TH EDITION
+        </p>
 
-        {/* Solid Champagne Gold Progress Hairline */}
-        <div
-          aria-hidden="true"
-          className="mt-3.5 h-[2px] w-48 sm:w-64 overflow-hidden bg-[#15100C]"
-        >
-          <div
-            className="h-full bg-[#E8C98D] transition-[width] duration-150 ease-out"
-            style={{ width: `${displayPct}%` }}
-          />
-        </div>
+        {/* Subtle genuine stage readout (no fake percentages or spinners) */}
+        <p className="mt-4 font-mono text-[11px] uppercase tracking-[0.2em] text-[#D8C5A5]/80 max-w-[260px] sm:max-w-none truncate">
+          {subtleStage}
+        </p>
 
-        {/* Clean Real-Milestone Readout + Tabular Percentage */}
-        <div className="mt-3 flex items-center justify-center gap-3 type-meta text-[#D8C5A5]">
-          <span className="max-w-[230px] sm:max-w-none truncate">
-            {loadState.error ? 'Connection interrupted' : loadState.stage}
-          </span>
-          <span aria-hidden="true" className="h-3 w-[1px] bg-[#A98743]/60" />
-          <span className="text-[#E8C98D] tabular-nums min-w-[3.1ch] text-left">
-            {displayPct}%
-          </span>
-        </div>
-
-        {/* Error Recovery or Slow-Network Graceful Fallback */}
-        {(loadState.error || showFallbackSkip) && !loadState.ready && (
+        {/* Preserved error recovery & retry */}
+        {loadState.error && !loadState.ready && (
           <div className="mt-5 flex flex-col items-center gap-3">
-            {loadState.error && (
-              <p className="text-sm text-[#E9E1CC] max-w-sm">
-                {loadState.error}
-              </p>
-            )}
+            <p className="max-w-sm text-sm text-[#E9E1CC]">{loadState.error}</p>
             <div className="flex flex-wrap items-center justify-center gap-3">
-              {loadState.error && (
-                <MokshaButton
-                  variant="primary"
-                  size="md"
-                  onClick={onRetry}
-                  className="uppercase tracking-[0.1em]"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Retry Awakening</span>
-                </MokshaButton>
-              )}
+              <MokshaButton
+                variant="primary"
+                size="md"
+                onClick={onRetry}
+                className="uppercase tracking-[0.1em]"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Retry Awakening</span>
+              </MokshaButton>
               <MokshaButton
                 variant="secondary"
                 size="md"
-                onClick={onDismissFallback}
+                onClick={() => {
+                  markAwakeningVisitCompleted()
+                  onDismissFallback()
+                }}
                 className="uppercase tracking-[0.1em]"
               >
                 Enter Experience
