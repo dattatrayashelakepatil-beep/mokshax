@@ -177,7 +177,6 @@ export async function loadSharedCrystalGltf(signal?: AbortSignal): Promise<GLTF>
   }
 
   const dracoLoader = new DRACOLoader()
-  dracoLoader.setDecoderPath('/draco/')
   const loader = new GLTFLoader()
   loader.setDRACOLoader(dracoLoader)
 

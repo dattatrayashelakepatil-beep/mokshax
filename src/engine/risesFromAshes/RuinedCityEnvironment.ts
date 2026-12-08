@@ -936,7 +936,6 @@ export class RuinedCityEnvironment {
 
   private async loadBlenderRuinKit(lowBudget: boolean): Promise<void> {
     const dracoLoader = new DRACOLoader()
-    dracoLoader.setDecoderPath('/draco/')
     const gltfLoader = new GLTFLoader()
     gltfLoader.setDRACOLoader(dracoLoader)
 
@@ -1041,7 +1040,6 @@ export class RuinedCityEnvironment {
 
   private async loadRuinedHousesKit(lowBudget: boolean): Promise<void> {
     const dracoLoader = new DRACOLoader()
-    dracoLoader.setDecoderPath('/draco/')
     const gltfLoader = new GLTFLoader()
     gltfLoader.setDRACOLoader(dracoLoader)
 
@@ -1130,7 +1128,6 @@ export class RuinedCityEnvironment {
 
   private async loadDestroyedGround(): Promise<void> {
     const dracoLoader = new DRACOLoader()
-    dracoLoader.setDecoderPath('/draco/')
     const gltfLoader = new GLTFLoader()
     gltfLoader.setDRACOLoader(dracoLoader)
 

@@ -10,7 +10,7 @@ interface CrystalLandmarkInstance {
   innerTextPivot: THREE.Group
   nameMat: THREE.MeshBasicMaterial
   themeMat: THREE.MeshBasicMaterial
-  crystalMaterial: THREE.MeshPhysicalMaterial
+  crystalMaterial: THREE.MeshStandardMaterial
   fresnelMaterial: THREE.ShaderMaterial
   coreAshMat: THREE.ShaderMaterial
   lightColumnMesh: THREE.Mesh
@@ -251,20 +251,14 @@ export class CrystalLandmarks {
       )
       root.add(silhouetteGroup)
 
-      // 4. Translucent smoky amber mineral-glass material (reflects site lighting cleanly without plastic flat glare)
-      const crystalMaterial = new THREE.MeshPhysicalMaterial({
+      // 4. Translucent smoky amber mineral-glass material (MeshStandardMaterial + Fresnel rim avoids clearcoat/IOR overhead)
+      const crystalMaterial = new THREE.MeshStandardMaterial({
         color: '#b86824',
         emissive: '#381504',
         emissiveIntensity: 0.16,
         roughness: 0.12,
-        metalness: 0.04,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.06,
-        ior: 1.56,
-        reflectivity: 0.96,
-        envMapIntensity: 1.38,
-        specularIntensity: 1.05,
-        specularColor: new THREE.Color('#E8C98D'),
+        metalness: 0.14,
+        envMapIntensity: 1.45,
         transparent: true,
         opacity: 0.56,
         depthWrite: false,
@@ -807,6 +801,10 @@ export class CrystalLandmarks {
       // Keep inner glowing gold name & theme facing camera (never mirrored or edge-on!)
       inst.innerTextPivot.getWorldPosition(_tmpWorldPos)
       inst.innerTextPivot.lookAt(_tmpCamPos)
+
+      // Distance-cull crystal PointLights so distant shards don't add per-fragment light loops
+      const distSq = _tmpWorldPos.distanceToSquared(_tmpCamPos)
+      inst.accentLight.visible = distSq < 42 * 42 || inst.nearbyBlend > 0.02
 
       // Smooth smoky amber glass clearing & subtle champagne-gold edge reflection on discovery
       inst.crystalMaterial.opacity = 0.54 - dAnim * 0.30

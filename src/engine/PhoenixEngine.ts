@@ -546,15 +546,8 @@ export class PhoenixEngine {
     this.camera.position.set(...this.currentComp.cameraPos)
     this.camera.lookAt(...this.currentComp.cameraLookAt)
 
-    // Mount Multidimensional 3D Flight Realms (Layered Obsidian Debris, Volumetric Light Shafts, Final Expanse)
-    this.realms = new MultidimensionalRealms(this.viewportTier, this.qualityTier)
-    this.realms.setPixelRatio(dpr)
-    this.scene.add(this.realms.group)
-
-    // Mount 3D World-Space Transparent Amber Glass Crystals inside rotating antique-gold geodesic cages
-    this.emberRelics = new AshboundEmberRelics(this.qualityTier, this.isSoftwareGl)
-    this.scene.add(this.emberRelics.group)
-
+    // Legacy Journey systems (MultidimensionalRealms, AshboundEmberRelics) are no longer
+    // mounted on startup since the active App uses RisesFromAshesWorld + Hero/Rebirth.
     // Mount 3D Golden Feather Section Transition System (shared scene & renderer, zero duplicate loop)
     this.goldenFeather = new GoldenFeatherTransition(this.viewportTier, this.qualityTier)
     this.goldenFeather.setPixelRatio(dpr)
@@ -630,7 +623,7 @@ export class PhoenixEngine {
         this.composer = composer
         this.bloomPass = bloomPass
         this.bloomSupported = true
-        this.bloomActive = this.qualityTier !== 'performance'
+        this.bloomActive = !this.isMobile && this.qualityTier !== 'performance'
       } catch (err) {
         console.warn('[PhoenixEngine] Bloom composer unavailable, using direct renderer:', err)
         this.composer = null
@@ -952,7 +945,6 @@ export class PhoenixEngine {
     }
 
     const dracoLoader = new DRACOLoader(manager)
-    dracoLoader.setDecoderPath(this.config.gltf.dracoDecoderPath || '/draco/')
     const gltfLoader = new GLTFLoader(manager)
     gltfLoader.setDRACOLoader(dracoLoader)
 
@@ -1138,12 +1130,26 @@ export class PhoenixEngine {
         error: null,
       })
 
-      // Pre-compile GPU shader programs once so first visible frame has zero stutter
+      // Pre-compile GPU shader programs once so Hero / Rebirth / Feather have zero first-frame stutter
       if (!this.isSoftwareGl) {
+        const prevFeatherVis = this.goldenFeather ? this.goldenFeather.group.visible : false
+        const prevGltfVis = this.gltfGroup ? this.gltfGroup.visible : false
+        if (this.goldenFeather) this.goldenFeather.group.visible = true
+        if (this.gltfGroup) this.gltfGroup.visible = true
         try {
-          this.renderer.compile(this.scene, this.camera)
+          const rendererAny = this.renderer as THREE.WebGLRenderer & {
+            compileAsync?: (scene: THREE.Object3D, camera: THREE.Camera) => Promise<void>
+          }
+          if (typeof rendererAny.compileAsync === 'function') {
+            await rendererAny.compileAsync(this.scene, this.camera)
+          } else {
+            this.renderer.compile(this.scene, this.camera)
+          }
         } catch {
           // Safe to ignore if a driver defers compile until first draw
+        } finally {
+          if (this.goldenFeather) this.goldenFeather.group.visible = prevFeatherVis
+          if (this.gltfGroup) this.gltfGroup.visible = prevGltfVis
         }
       }
 
@@ -1538,8 +1544,6 @@ export class PhoenixEngine {
 
     if (this.skyMesh) this.skyMesh.visible = true
     if (this.cosmicPointsGroup) this.cosmicPointsGroup.visible = true
-    if (this.realms) this.realms.group.visible = true
-    if (this.emberRelics) this.emberRelics.group.visible = true
     if (this.goldenFeather) this.goldenFeather.group.visible = true
 
     this.inJourneyZone = false
@@ -2082,9 +2086,9 @@ export class PhoenixEngine {
     this.realms?.setQualityScale(fireScale)
 
     // Keep the active render pipeline (composer vs direct) consistent across quality tiers
-    // so adaptive FPS scaling never toggles OutputPass/bloom on and off mid-scene.
+    // and disable bloom on mobile GPUs to avoid 12+ full-screen FBO passes per frame.
     if (!updateRendererTargets) {
-      this.bloomActive = this.bloomSupported && tier !== 'performance'
+      this.bloomActive = !this.isMobile && this.bloomSupported && tier !== 'performance'
     }
 
     if (updateRendererTargets) {
@@ -3090,7 +3094,16 @@ export class PhoenixEngine {
           }
         }
 
-        if (this.bloomActive && this.composer) {
+        const needsBloom =
+          this.bloomActive &&
+          this.composer &&
+          Boolean(
+            this.gltfGroup?.visible ||
+              this.mediaMesh?.visible ||
+              (featherSample && featherSample.active)
+          )
+
+        if (needsBloom && this.composer) {
           try {
             this.composer.render()
           } catch (err) {
