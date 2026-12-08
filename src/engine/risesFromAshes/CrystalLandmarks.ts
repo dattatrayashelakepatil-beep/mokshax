@@ -110,6 +110,13 @@ export class CrystalLandmarks {
 
   private refreshFontsWhenReady(): void {
     if (typeof document === 'undefined' || !document.fonts?.ready) return
+    if (
+      typeof document.fonts.check === 'function' &&
+      document.fonts.check("600 64px 'Cinzel'") &&
+      document.fonts.check("400 38px 'Cinzel'")
+    ) {
+      return
+    }
     const loadDisplay = document.fonts.load
       ? Promise.all([
           document.fonts.load("600 64px 'Cinzel'"),

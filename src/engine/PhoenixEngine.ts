@@ -2845,7 +2845,6 @@ export class PhoenixEngine {
           }
           const effectiveScale = c.phoenixScale * (this.config.gltf.scale || 1)
           this.gltfGroup.scale.setScalar(effectiveScale)
-          this.gltfGroup.updateMatrixWorld(true)
 
           // Two independent Phoenix transformation systems:
           // - Homepage (this.inJourneyZone): Mode 0 (Particles-to-Phoenix, featherMode = 0.0)
@@ -2978,14 +2977,22 @@ export class PhoenixEngine {
           this.gltfBurnUniforms.uEntryEnergy.value = entryEnergy
           this.gltfBurnUniforms.uTime.value = t
 
-          this.particleAssembly?.update(
-            t,
-            assemblyProgress,
-            assemblyVisibility,
-            assemblyHandoff,
-            featherMode
-          )
-          this.portalTunnel?.update(t, portalIntensity, portalPhase)
+          if (particlesVisible) {
+            this.particleAssembly?.update(
+              t,
+              assemblyProgress,
+              assemblyVisibility,
+              assemblyHandoff,
+              featherMode
+            )
+          } else if (this.particleAssembly) {
+            this.particleAssembly.points.visible = false
+          }
+          if (portalIntensity > 0.01) {
+            this.portalTunnel?.update(t, portalIntensity, portalPhase)
+          } else if (this.portalTunnel) {
+            this.portalTunnel.mesh.visible = false
+          }
 
           if (meshVisible) {
             this.syncGltfAnimation(dt, t, c)

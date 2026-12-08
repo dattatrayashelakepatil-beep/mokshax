@@ -1,31 +1,51 @@
 import * as THREE from 'three'
 import { COSMIC_DISTURBANCE_SLOTS } from '../CosmicPointerDistortion'
 
-const NOISE_GLSL = /* glsl */ `
-float hash21(vec2 p) {
-  p = fract(p * vec2(234.34, 435.345));
-  p += dot(p, p + 34.23);
-  return fract(p.x * p.y);
+let _sharedNoiseTex: THREE.DataTexture | null = null
+
+function getSharedNoiseTexture(): THREE.DataTexture {
+  if (_sharedNoiseTex) return _sharedNoiseTex
+  const size = 256
+  const data = new Uint8Array(size * size * 4)
+  // Deterministic PRNG for repeatable organic nebula noise
+  let s = 0x9e3779b9
+  const nextByte = () => {
+    s = (s + 0x6d2b79f5) | 0
+    let t = Math.imul(s ^ (s >>> 15), 1 | s)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) & 255
+  }
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = nextByte()
+    data[i + 1] = nextByte()
+    data[i + 2] = nextByte()
+    data[i + 3] = nextByte()
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.minFilter = THREE.LinearFilter
+  tex.magFilter = THREE.LinearFilter
+  tex.generateMipmaps = false
+  tex.needsUpdate = true
+  _sharedNoiseTex = tex
+  return tex
 }
 
+const NOISE_GLSL = /* glsl */ `
+uniform sampler2D uNoiseTex;
+
 float noise2D(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash21(i + vec2(0.0, 0.0)), hash21(i + vec2(1.0, 0.0)), u.x),
-    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
-    u.y
-  );
+  return texture2D(uNoiseTex, p * 0.00390625).r;
 }
 
 float fbm(vec2 p, float quality) {
   float value = 0.0;
   float amp = 0.5;
   mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-  // 3-tier adaptive octaves: High (1.0) = 4, Balanced (0.5) = 3, Performance (0.0) = 2
-  int octaves = quality > 0.75 ? 4 : (quality > 0.25 ? 3 : 2);
-  for (int i = 0; i < 4; i++) {
+  // 3-tier adaptive octaves using hardware-filtered noise texture: High = 3, Balanced/Perf = 2
+  int octaves = quality > 0.75 ? 3 : 2;
+  for (int i = 0; i < 3; i++) {
     if (i >= octaves) break;
     value += amp * noise2D(p);
     p = rot * p * 2.02;
@@ -34,10 +54,10 @@ float fbm(vec2 p, float quality) {
   return value;
 }
 
-// Fast 2-octave FBM for organic curl-flow filaments and aurora shimmer
+// Fast 2-octave FBM for organic curl-flow filaments and domain-warp base
 float fbmFast(vec2 p) {
-  float v = 0.55 * noise2D(p);
-  v += 0.35 * noise2D(mat2(0.8, 0.6, -0.6, 0.8) * p * 2.08 + 1.7);
+  float v = 0.55 * texture2D(uNoiseTex, p * 0.00390625).r;
+  v += 0.35 * texture2D(uNoiseTex, (mat2(0.8, 0.6, -0.6, 0.8) * p * 2.08 + 1.7) * 0.00390625).g;
   return v;
 }
 `
@@ -70,6 +90,7 @@ export function createCosmicSkyMaterial(
     depthWrite: false,
     depthTest: false,
     uniforms: {
+      uNoiseTex: { value: getSharedNoiseTexture() },
       uTime: { value: 0 },
       uResolution: { value: new THREE.Vector2(1, 1) },
       uMouse: { value: new THREE.Vector2(0, 0) },
@@ -206,11 +227,11 @@ export function createCosmicSkyMaterial(
         vec2 parallaxFar = uMouse * 0.018 + vec2(0.0, -uScroll * 0.15) + flowWarp * 0.42 + lensWarp * 0.65;
         vec2 parallaxNear = uMouse * 0.036 + vec2(0.0, -uScroll * 0.32) + flowWarp * 1.08 + lensWarp;
 
-        // LAYER 1: 2-stage Domain-Warped Interstellar Nebula (Adaptive 2/3/4 octaves)
+        // LAYER 1: 2-stage Domain-Warped Interstellar Nebula (Hardware-filtered noise texture)
         float t = uTime * 0.022;
         vec2 q = vec2(
-          fbm(p * 1.25 + parallaxFar + vec2(t, -t * 0.6), uNebulaQuality),
-          fbm(p * 1.35 + parallaxFar + vec2(-t * 0.55 + 4.3, t * 0.72 + 1.8), uNebulaQuality)
+          fbmFast(p * 1.25 + parallaxFar + vec2(t, -t * 0.6)),
+          fbmFast(p * 1.35 + parallaxFar + vec2(-t * 0.55 + 4.3, t * 0.72 + 1.8))
         );
 
         float n1 = fbm(p * 1.45 + parallaxFar + q * 0.72 + flowWarp * 0.55, uNebulaQuality);
@@ -344,6 +365,7 @@ export function createStarfieldMaterial(): THREE.ShaderMaterial {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     uniforms: {
+      uNoiseTex: { value: getSharedNoiseTexture() },
       uTime: { value: 0 },
       uPixelRatio: { value: 1 },
       uScroll: { value: 0 },
@@ -430,6 +452,7 @@ export function createCosmicDustMaterial(): THREE.ShaderMaterial {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     uniforms: {
+      uNoiseTex: { value: getSharedNoiseTexture() },
       uTime: { value: 0 },
       uPixelRatio: { value: 1 },
       uScroll: { value: 0 },
@@ -527,6 +550,7 @@ export function createReactiveNebulaParticlesMaterial(): THREE.ShaderMaterial {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     uniforms: {
+      uNoiseTex: { value: getSharedNoiseTexture() },
       uTime: { value: 0 },
       uPixelRatio: { value: 1 },
       uBrightness: { value: 1.0 },
@@ -629,6 +653,7 @@ export function createEmberParticlesMaterial(): THREE.ShaderMaterial {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     uniforms: {
+      uNoiseTex: { value: getSharedNoiseTexture() },
       uTime: { value: 0 },
       uPixelRatio: { value: 1 },
       uEmberIntensity: { value: 0.58 },
