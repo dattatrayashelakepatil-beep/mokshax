@@ -908,6 +908,13 @@ export class PhoenixEngine {
     })
   }
 
+  private nextFrame(): Promise<void> {
+    if (this.isDisposed || typeof window === 'undefined' || !window.requestAnimationFrame) {
+      return Promise.resolve()
+    }
+    return new Promise((resolve) => window.requestAnimationFrame(() => resolve()))
+  }
+
   private async loadGltfPhoenix(url: string, isLegacyBackup: boolean): Promise<boolean> {
     const t0 = performance.now()
     const manager = new THREE.LoadingManager()
@@ -1048,6 +1055,10 @@ export class PhoenixEngine {
         error: null,
       })
 
+      // Yield one frame after GLTF traversal before sampling thousands of Phoenix surface triangles
+      await this.nextFrame()
+      if (this.isDisposed) return false
+
       // Build GPU Surface-Sampled Particle Assembly from the actual loaded Phoenix triangles
       const gl = this.renderer.getContext()
       const ptRange = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array | null
@@ -1118,26 +1129,51 @@ export class PhoenixEngine {
         error: null,
       })
 
-      // Pre-compile GPU shader programs once so Hero / Rebirth / Feather have zero first-frame stutter
+      // Yield a frame before lightweight Phoenix-only shader warm-up; defer hidden GoldenFeather
+      // & non-intro shaders so D3D11/ANGLE compilation does not block initial readiness for >1s.
+      await this.nextFrame()
+      if (this.isDisposed) return false
+
       if (!this.isSoftwareGl) {
-        const prevFeatherVis = this.goldenFeather ? this.goldenFeather.group.visible : false
         const prevGltfVis = this.gltfGroup ? this.gltfGroup.visible : false
-        if (this.goldenFeather) this.goldenFeather.group.visible = true
         if (this.gltfGroup) this.gltfGroup.visible = true
         try {
           const rendererAny = this.renderer as THREE.WebGLRenderer & {
             compileAsync?: (scene: THREE.Object3D, camera: THREE.Camera) => Promise<void>
           }
-          if (typeof rendererAny.compileAsync === 'function') {
-            await rendererAny.compileAsync(this.scene, this.camera)
-          } else {
-            this.renderer.compile(this.scene, this.camera)
+          if (typeof rendererAny.compileAsync === 'function' && this.gltfGroup) {
+            await rendererAny.compileAsync(this.gltfGroup, this.camera)
+          } else if (this.gltfGroup) {
+            this.renderer.compile(this.gltfGroup, this.camera)
           }
         } catch {
           // Safe to ignore if a driver defers compile until first draw
         } finally {
-          if (this.goldenFeather) this.goldenFeather.group.visible = prevFeatherVis
           if (this.gltfGroup) this.gltfGroup.visible = prevGltfVis
+        }
+
+        // Warm up GoldenFeather in background after initial load settles
+        if (this.goldenFeather) {
+          const featherGroup = this.goldenFeather.group
+          const rendererAny = this.renderer as THREE.WebGLRenderer & {
+            compileAsync?: (scene: THREE.Object3D, camera: THREE.Camera) => Promise<void>
+          }
+          window.setTimeout(() => {
+            if (this.isDisposed || !this.goldenFeather) return
+            const prevVis = featherGroup.visible
+            featherGroup.visible = true
+            try {
+              if (typeof rendererAny.compileAsync === 'function') {
+                void rendererAny.compileAsync(featherGroup, this.camera).finally(() => {
+                  if (!this.isDisposed) featherGroup.visible = prevVis
+                })
+                return
+              }
+            } catch {
+              // Ignore deferred warm-up errors
+            }
+            featherGroup.visible = prevVis
+          }, 1200)
         }
       }
 

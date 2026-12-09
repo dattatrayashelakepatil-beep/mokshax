@@ -99,8 +99,8 @@ export class CrystalLandmarks {
   constructor(isMobileQuality = false) {
     this.isMobileQuality = isMobileQuality
     this.group.name = 'RisesFromAshes_CrystalLandmarks'
-    this.buildLandmarks()
-    this.crystalReadyPromise = this.loadCrystalAsset()
+    const buildPromise = this.buildLandmarksProgressively()
+    this.crystalReadyPromise = Promise.all([buildPromise, this.loadCrystalAsset()]).then(() => undefined)
     this.refreshFontsWhenReady()
   }
 
@@ -123,9 +123,11 @@ export class CrystalLandmarks {
           document.fonts.load("400 38px 'Cinzel'"),
         ]).catch(() => undefined)
       : Promise.resolve()
-    void Promise.all([document.fonts.ready, loadDisplay]).then(() => {
+    void Promise.all([document.fonts.ready, loadDisplay]).then(async () => {
       if (this.disposed) return
-      this.instances.forEach((inst) => {
+      let idx = 0
+      for (const inst of this.instances.values()) {
+        if (this.disposed) return
         const oldNameTex = inst.nameMat.map
         const oldThemeTex = inst.themeMat.map
         const nextNameTex = createInnerTextTexture(inst.def.displayLines, false)
@@ -137,11 +139,15 @@ export class CrystalLandmarks {
         inst.themeMat.needsUpdate = true
         oldNameTex?.dispose()
         oldThemeTex?.dispose()
-      })
+        idx++
+        if (idx % 2 === 0 && typeof window !== 'undefined' && window.requestAnimationFrame) {
+          await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+        }
+      }
     })
   }
 
-  private buildLandmarks(): void {
+  private async buildLandmarksProgressively(): Promise<void> {
     const stoneMat = new THREE.MeshStandardMaterial({
       color: '#1b1613',
       roughness: 0.9,
@@ -391,6 +397,11 @@ export class CrystalLandmarks {
         nearbyBlend: 0,
         baseY: def.position[1],
       })
+
+      if (i % 2 === 1 && i < CRYSTAL_LANDMARKS.length - 1 && typeof window !== 'undefined' && window.requestAnimationFrame) {
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+        if (this.disposed) return
+      }
     }
   }
 

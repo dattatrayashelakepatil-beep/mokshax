@@ -943,6 +943,10 @@ export class RuinedCityEnvironment {
       const gltf = await gltfLoader.loadAsync('/assets/world/moksha_ruins_kit.glb')
       dracoLoader.dispose()
       if (this.disposed) return
+      if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+        if (this.disposed) return
+      }
 
       const archetypeToKit: Record<BuildingArchetype, string> = {
         collapsed_tower: 'Ruin_Tower',
@@ -1049,6 +1053,10 @@ export class RuinedCityEnvironment {
       const gltf = await gltfLoader.loadAsync('/assets/world/moksha_ruined_houses.glb')
       dracoLoader.dispose()
       if (this.disposed) return
+      if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+        if (this.disposed) return
+      }
 
       const brokenHouseSpots: ReadonlyArray<{ x: number; z: number; rotY: number; scale: number }> = lowBudget
         ? [
