@@ -256,11 +256,14 @@ export class PhoenixEngine {
   private ashesIntroActive = false
   private ashesMobileQuality = false
   private ashesIntroElapsed = 0
+  private ashesRenderedFrames = 0
   private ashesSlowFpsStreak = 0
   private ashesContextLostExit: (() => void) | null = null
   private phoenixAssetLoaded = false
   private openworldRuinsReady = false
   private openworldCrystalsReady = false
+  private deferredEnvTimer: number | null = null
+  private deferredFeatherTimer: number | null = null
   private readonly ashesFog = new THREE.FogExp2('#090706', 0.0155)
   private tmpChestWorld = new THREE.Vector3()
   private hasPrevPhoenixPos = false
@@ -506,6 +509,9 @@ export class PhoenixEngine {
       alpha: false,
       stencil: false,
     })
+    // Allow KHR_parallel_shader_compile / compileAsync to run non-blockingly in production
+    // instead of stalling the main thread on synchronous getProgramInfoLog / LINK_STATUS checks.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV
 
     const gl = this.renderer.getContext()
     devicePerformanceManager.syncGlContext(gl)
@@ -530,23 +536,8 @@ export class PhoenixEngine {
 
     // Legacy Journey systems (MultidimensionalRealms, AshboundEmberRelics) are no longer
     // mounted on startup since the active App uses RisesFromAshesWorld + Hero/Rebirth.
-    // Mount 3D Golden Feather Section Transition System (shared scene & renderer, zero duplicate loop)
-    this.goldenFeather = new GoldenFeatherTransition(this.viewportTier, this.qualityTier)
-    this.goldenFeather.setPixelRatio(dpr)
-    this.scene.add(this.goldenFeather.group)
-
-    // Studio IBL environment for crisp transparent glass crystal reflections & copper-gold feather specular depth
-    try {
-      const pmrem = new THREE.PMREMGenerator(this.renderer)
-      const roomEnv = new RoomEnvironment()
-      this.envRenderTarget = pmrem.fromScene(roomEnv, 0.04)
-      this.scene.environment = this.envRenderTarget.texture
-      this.scene.environmentIntensity = 0.92
-      roomEnv.dispose()
-      pmrem.dispose()
-    } catch (err) {
-      console.warn('[PhoenixEngine] RoomEnvironment IBL skipped:', err)
-    }
+    // GoldenFeatherTransition and RoomEnvironment PMREM IBL are deferred until after initial
+    // Phoenix readiness so cold-cache D3D11 shader compilation never freezes boot.
 
     // Cinematic 6-point lighting rig calibrated for warm Orange/Amber tunnel -> Deep Obsidian/Amber Hero handoff
     // + dedicated soft Facial Key Catchlight so raptor skull, hooked beak & glowing eyes stay razor-crisp
@@ -861,15 +852,59 @@ export class PhoenixEngine {
     this.finishAssetReady(true)
   }
 
-  private finishAssetReady(usedFallback: boolean): void {
-    if (
-      this.ashesIntroActive &&
-      this.ashesWorld &&
-      (!this.openworldRuinsReady || !this.openworldCrystalsReady)
-    ) {
-      this.syncOpenworldLoadProgress(usedFallback)
-      return
+  private ensureGoldenFeather(): GoldenFeatherTransition {
+    if (!this.goldenFeather) {
+      this.goldenFeather = new GoldenFeatherTransition(this.viewportTier, this.qualityTier)
+      this.goldenFeather.setPixelRatio(this.renderer?.getPixelRatio() || 1)
+      this.goldenFeather.group.visible = !this.ashesIntroActive
+      this.scene.add(this.goldenFeather.group)
     }
+    return this.goldenFeather
+  }
+
+  private ensureEnvIbl(): void {
+    if (this.isDisposed || !this.renderer || this.envRenderTarget) return
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer)
+      const roomEnv = new RoomEnvironment()
+      this.envRenderTarget = pmrem.fromScene(roomEnv, 0.04)
+      this.scene.environment = this.envRenderTarget.texture
+      this.scene.environmentIntensity = this.ashesIntroActive ? 0.12 : 0.92
+      roomEnv.dispose()
+      pmrem.dispose()
+    } catch (err) {
+      console.warn('[PhoenixEngine] RoomEnvironment IBL skipped:', err)
+    }
+  }
+
+  private scheduleDeferredEnhancements(): void {
+    if (this.isDisposed || typeof window === 'undefined' || this.ashesIntroActive) return
+    if (!this.envRenderTarget && this.deferredEnvTimer === null) {
+      this.deferredEnvTimer = window.setTimeout(() => {
+        this.deferredEnvTimer = null
+        this.ensureEnvIbl()
+      }, 450)
+    }
+    if (!this.goldenFeather && this.deferredFeatherTimer === null) {
+      this.deferredFeatherTimer = window.setTimeout(() => {
+        this.deferredFeatherTimer = null
+        if (this.isDisposed || this.isSoftwareGl) return
+        const feather = this.ensureGoldenFeather()
+        const rendererAny = this.renderer as THREE.WebGLRenderer & {
+          compileAsync?: (scene: THREE.Object3D, camera: THREE.Camera) => Promise<void>
+        }
+        if (typeof rendererAny.compileAsync === 'function') {
+          const prevVis = feather.group.visible
+          feather.group.visible = true
+          void rendererAny.compileAsync(feather.group, this.camera).finally(() => {
+            if (!this.isDisposed) feather.group.visible = prevVis
+          })
+        }
+      }, 2500)
+    }
+  }
+
+  private finishAssetReady(usedFallback: boolean): void {
     this.assetStatus = 'ready'
     this.emitLoadProgress({
       progress: 100,
@@ -880,6 +915,7 @@ export class PhoenixEngine {
       ...(usedFallback ? { usedFallback: true } : {}),
     })
     this.emitDiagnostics()
+    this.scheduleDeferredEnhancements()
   }
 
   private syncOpenworldLoadProgress(usedFallback: boolean): void {
@@ -1129,53 +1165,8 @@ export class PhoenixEngine {
         error: null,
       })
 
-      // Yield a frame before lightweight Phoenix-only shader warm-up; defer hidden GoldenFeather
-      // & non-intro shaders so D3D11/ANGLE compilation does not block initial readiness for >1s.
-      await this.nextFrame()
-      if (this.isDisposed) return false
-
-      if (!this.isSoftwareGl) {
-        const prevGltfVis = this.gltfGroup ? this.gltfGroup.visible : false
-        if (this.gltfGroup) this.gltfGroup.visible = true
-        try {
-          const rendererAny = this.renderer as THREE.WebGLRenderer & {
-            compileAsync?: (scene: THREE.Object3D, camera: THREE.Camera) => Promise<void>
-          }
-          if (typeof rendererAny.compileAsync === 'function' && this.gltfGroup) {
-            await rendererAny.compileAsync(this.gltfGroup, this.camera)
-          } else if (this.gltfGroup) {
-            this.renderer.compile(this.gltfGroup, this.camera)
-          }
-        } catch {
-          // Safe to ignore if a driver defers compile until first draw
-        } finally {
-          if (this.gltfGroup) this.gltfGroup.visible = prevGltfVis
-        }
-
-        // Warm up GoldenFeather in background after initial load settles
-        if (this.goldenFeather) {
-          const featherGroup = this.goldenFeather.group
-          const rendererAny = this.renderer as THREE.WebGLRenderer & {
-            compileAsync?: (scene: THREE.Object3D, camera: THREE.Camera) => Promise<void>
-          }
-          window.setTimeout(() => {
-            if (this.isDisposed || !this.goldenFeather) return
-            const prevVis = featherGroup.visible
-            featherGroup.visible = true
-            try {
-              if (typeof rendererAny.compileAsync === 'function') {
-                void rendererAny.compileAsync(featherGroup, this.camera).finally(() => {
-                  if (!this.isDisposed) featherGroup.visible = prevVis
-                })
-                return
-              }
-            } catch {
-              // Ignore deferred warm-up errors
-            }
-            featherGroup.visible = prevVis
-          }, 1200)
-        }
-      }
+      // Let the first visible frame compile only the active Phoenix shaders naturally
+      // instead of blocking readiness with synchronous WebGLUniforms/compileAsync queries.
 
       if (import.meta.env.DEV) {
         console.info(
@@ -1416,6 +1407,7 @@ export class PhoenixEngine {
           profile.tier === 'performance')
     )
     this.ashesIntroElapsed = 0
+    this.ashesRenderedFrames = 0
     this.ashesSlowFpsStreak = 0
 
     // Enforce profile pixel ratio ceiling while intro is running
@@ -1548,6 +1540,7 @@ export class PhoenixEngine {
     this.ashesIntroActive = false
     this.ashesMobileQuality = false
     this.ashesIntroElapsed = 0
+    this.ashesRenderedFrames = 0
     this.ashesSlowFpsStreak = 0
     this.ashesContextLostExit = null
     if (this.ashesWorld) {
@@ -1557,6 +1550,7 @@ export class PhoenixEngine {
     }
 
     // Restore exact original Hero studio scene, lights, fog, sky, and camera
+    this.ensureEnvIbl()
     this.scene.fog = null
     this.scene.background = null
     this.scene.environmentIntensity = 0.92
@@ -1576,7 +1570,7 @@ export class PhoenixEngine {
 
     if (this.skyMesh) this.skyMesh.visible = true
     if (this.cosmicPointsGroup) this.cosmicPointsGroup.visible = true
-    if (this.goldenFeather) this.goldenFeather.group.visible = true
+    this.ensureGoldenFeather().group.visible = true
 
     this.inJourneyZone = false
     this.journeyProgress = 1
@@ -2205,12 +2199,21 @@ export class PhoenixEngine {
     const tick = () => {
       if (this.isDisposed) return
 
-      if (!this.isPaused) {
+      if (!this.isPaused && this.assetStatus !== 'loading') {
         const dt = Math.min(this.consumeFrameDelta(), 0.05)
         this.elapsedTime += dt
         const t = this.elapsedTime
 
         if (this.ashesIntroActive && this.ashesWorld) {
+          // Pace secondary shader/mesh reveals by elapsed time & frame count so the
+          // CSS CinematicLoader finishes fading out cleanly and never freezes on cold boot.
+          let progStage = 0
+          if (this.ashesIntroElapsed > 0.45 && this.ashesRenderedFrames % 2 === 0) {
+            progStage = this.ashesIntroElapsed > 1.1 ? 3 : this.ashesIntroElapsed > 0.75 ? 2 : 1
+          }
+          if (progStage > 0) {
+            this.ashesWorld.setProgressiveStage(progStage)
+          }
           const frame = this.ashesWorld.update(dt, t)
 
           this.ashesFog.color.copy(frame.fogColor)
@@ -2329,7 +2332,7 @@ export class PhoenixEngine {
               }
             }
 
-            if (this.fireEffects) {
+            if (this.fireEffects && (frame.fireIntensity > 0.005 || this.ashesIntroElapsed > 0.55)) {
               _combinedFireVel.set(0, 0.25, -0.8)
               this.fireEffects.update(
                 dt,
@@ -2360,8 +2363,13 @@ export class PhoenixEngine {
             })
           }
 
-          // Skip heavy post-processing bloom on mobile during the 3D intro to hold 60 FPS cleanly
-          if (this.bloomActive && this.composer && !this.ashesMobileQuality) {
+          // Skip heavy post-processing bloom on mobile or first 1.5s of cold intro
+          if (
+            this.bloomActive &&
+            this.composer &&
+            !this.ashesMobileQuality &&
+            this.ashesIntroElapsed >= 1.5
+          ) {
             try {
               this.composer.render()
             } catch {
@@ -2372,6 +2380,7 @@ export class PhoenixEngine {
             this.renderer.render(this.scene, this.camera)
           }
 
+          this.ashesRenderedFrames++
           this.ashesIntroElapsed += dt
           this.frameCounter++
           const now = performance.now()
@@ -3184,6 +3193,14 @@ export class PhoenixEngine {
     cancelAnimationFrame(this.rafId)
     window.clearTimeout(this.timerId)
     window.clearTimeout(this.resizeDebounceId)
+    if (this.deferredEnvTimer !== null) {
+      window.clearTimeout(this.deferredEnvTimer)
+      this.deferredEnvTimer = null
+    }
+    if (this.deferredFeatherTimer !== null) {
+      window.clearTimeout(this.deferredFeatherTimer)
+      this.deferredFeatherTimer = null
+    }
     window.removeEventListener('resize', this.handleResize)
     window.removeEventListener('orientationchange', this.handleResize)
     document.removeEventListener('visibilitychange', this.handleVisibilityChange)

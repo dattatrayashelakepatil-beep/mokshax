@@ -729,7 +729,7 @@ export class CrystalLandmarks {
 
         // Internal smoky champagne-gold mineral inclusion material shared across landmarks
         const innerInclusionMat = innerGeo
-          ? new THREE.MeshPhysicalMaterial({
+          ? new THREE.MeshStandardMaterial({
               color: '#d99642',
               emissive: '#6e320b',
               emissiveIntensity: 0.24,

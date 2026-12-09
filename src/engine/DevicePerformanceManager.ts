@@ -324,36 +324,12 @@ export function probeBrowserCapabilities(): DeviceCapabilities {
   const saveData = Boolean(nav.connection?.saveData)
   const effectiveConnectionType = nav.connection?.effectiveType ?? null
 
-  let webglSupported = false
-  let webgl2Supported = false
-  let gpuRenderer = ''
-  let isSoftwareGl = false
-  let maxTextureSize = 4096
-  let supportsFloatTargets = false
-
-  try {
-    const canvas = document.createElement('canvas')
-    const gl2 = canvas.getContext('webgl2') as WebGL2RenderingContext | null
-    const gl = gl2 || (canvas.getContext('webgl') as WebGLRenderingContext | null)
-    if (gl) {
-      webglSupported = true
-      webgl2Supported = Boolean(gl2)
-      maxTextureSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096
-      supportsFloatTargets = Boolean(
-        gl2 ||
-          gl.getExtension('EXT_color_buffer_float') ||
-          gl.getExtension('EXT_color_buffer_half_float')
-      )
-      const ext = gl.getExtension('WEBGL_debug_renderer_info')
-      const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER
-      gpuRenderer = String(gl.getParameter(param) || '')
-      isSoftwareGl = detectSoftwareRendererString(gpuRenderer)
-      // Release probe context cleanly
-      gl.getExtension('WEBGL_lose_context')?.loseContext()
-    }
-  } catch {
-    webglSupported = false
-  }
+  const webglSupported = typeof window.WebGLRenderingContext !== 'undefined'
+  const webgl2Supported = typeof window.WebGL2RenderingContext !== 'undefined'
+  const gpuRenderer = ''
+  const isSoftwareGl = false
+  const maxTextureSize = 4096
+  const supportsFloatTargets = webgl2Supported
 
   const base: Omit<DeviceCapabilities, 'hardwareScore'> = {
     webglSupported,

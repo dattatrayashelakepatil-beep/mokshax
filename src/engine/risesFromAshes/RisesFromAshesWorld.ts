@@ -93,7 +93,9 @@ export class RisesFromAshesWorld {
 
   private readonly city: RuinedCityEnvironment
   private readonly crystals: CrystalLandmarks
-  private readonly tunnel: TunnelAndPortal
+  private tunnel: TunnelAndPortal | null = null
+  private disposed = false
+  private tunnelMountTimer: number | null = null
   private readonly callbacks: RisesFromAshesCallbacks
 
   private state: RisesFromAshesState = 'INTRO_DARKNESS'
@@ -193,11 +195,18 @@ export class RisesFromAshesWorld {
     const isMobileQuality = Boolean(callbacks.isMobileQuality || callbacks.isSoftwareGl)
     this.city = new RuinedCityEnvironment(Boolean(callbacks.isSoftwareGl), isMobileQuality)
     this.crystals = new CrystalLandmarks(isMobileQuality)
-    this.tunnel = new TunnelAndPortal(isMobileQuality)
+    this.crystals.group.visible = Boolean(callbacks.startAtCheckpoint)
 
     this.root.add(this.city.group)
     this.root.add(this.crystals.group)
-    this.root.add(this.tunnel.group)
+    if (callbacks.startAtCheckpoint) {
+      this.ensureTunnel(isMobileQuality)
+    } else if (typeof window !== 'undefined') {
+      this.tunnelMountTimer = window.setTimeout(() => {
+        this.tunnelMountTimer = null
+        if (!this.disposed) this.ensureTunnel(isMobileQuality)
+      }, 2600)
+    }
 
     this.frameOut = {
       state: this.state,
@@ -228,6 +237,39 @@ export class RisesFromAshesWorld {
 
     this.bindInputListeners()
     this.emitSnapshot(true)
+  }
+
+  private ensureTunnel(isMobileQuality?: boolean): TunnelAndPortal {
+    if (!this.tunnel) {
+      const mobile = isMobileQuality ?? Boolean(this.callbacks.isMobileQuality || this.callbacks.isSoftwareGl)
+      this.tunnel = new TunnelAndPortal(mobile)
+      this.tunnel.setDiscoveredCount(this.discoveredIds.size, this.checkpointReached)
+      this.root.add(this.tunnel.group)
+    }
+    return this.tunnel
+  }
+
+  private crystalRevealCursor = 0
+
+  public setProgressiveStage(stage: number): void {
+    if (stage === 1) {
+      this.city.revealNextSecondary()
+    } else if (stage === 2) {
+      this.city.revealNextSecondary()
+      this.city.revealNextLegacyRuin()
+    } else if (stage >= 3) {
+      this.city.revealNextSecondary()
+      this.city.revealNextLegacyRuin()
+      this.crystals.group.visible = true
+      const children = this.crystals.group.children
+      if (this.crystalRevealCursor === 0 && children.length > 0) {
+        for (const c of children) c.visible = false
+      }
+      if (this.crystalRevealCursor < children.length) {
+        children[this.crystalRevealCursor].visible = true
+        this.crystalRevealCursor++
+      }
+    }
   }
 
   public whenAssetsReady(onMilestone?: (milestone: 'ruins' | 'crystals') => void): Promise<void> {
@@ -496,7 +538,7 @@ export class RisesFromAshesWorld {
       this.discoveredIds.add(c.id)
       this.crystals.discoverCrystal(c.id, true)
     }
-    this.tunnel.setDiscoveredCount(CRYSTAL_LANDMARKS.length, true)
+    this.ensureTunnel().setDiscoveredCount(CRYSTAL_LANDMARKS.length, true)
     this.checkpointReached = true
     this.checkpointToastTimer = showToast ? 3.0 : 0
     this.activeReveal = null
@@ -1059,7 +1101,7 @@ export class RisesFromAshesWorld {
       boundaryProximity: this.boundaryProximity,
     })
     this.crystals.update(elapsedTime, dt, this.nearbyCrystal?.id ?? null, this.camPos)
-    this.tunnel.update(elapsedTime, dt, this.tunnelProgress)
+    this.tunnel?.update(elapsedTime, dt, this.tunnelProgress)
 
     this.frameOut.state = this.state
     this.frameOut.phoenixScale = phoenixScale
@@ -1085,7 +1127,7 @@ export class RisesFromAshesWorld {
     if (this.discoveredIds.has(crystal.id)) return
     this.discoveredIds.add(crystal.id)
     this.crystals.discoverCrystal(crystal.id, instantAnim)
-    this.tunnel.setDiscoveredCount(this.discoveredIds.size)
+    this.ensureTunnel().setDiscoveredCount(this.discoveredIds.size)
     this.activeReveal = crystal
     this.revealTimer = 5.0
     this.nearbyCrystal = null
@@ -1169,6 +1211,11 @@ export class RisesFromAshesWorld {
   }
 
   public dispose(): void {
+    this.disposed = true
+    if (this.tunnelMountTimer !== null) {
+      window.clearTimeout(this.tunnelMountTimer)
+      this.tunnelMountTimer = null
+    }
     this.releaseAllKeys()
     window.removeEventListener('keydown', this.onKeyDown)
     window.removeEventListener('keyup', this.onKeyUp)
@@ -1177,7 +1224,8 @@ export class RisesFromAshesWorld {
     document.removeEventListener('visibilitychange', this.onVisibilityChange)
     this.city.dispose()
     this.crystals.dispose()
-    this.tunnel.dispose()
+    this.tunnel?.dispose()
+    this.tunnel = null
     this.root.clear()
   }
 }

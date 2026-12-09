@@ -117,7 +117,11 @@ export class RuinedCityEnvironment {
   private readonly centralEmberLight: THREE.PointLight
   private readonly interiorEmberLights: THREE.PointLight[] = []
   private readonly legacyRuinGroup = new THREE.Group()
+  private readonly secondaryEffectsGroup = new THREE.Group()
   private readonly blenderKitGroup = new THREE.Group()
+  private legacyRevealCursor = 0
+  private secondaryRevealCursor = 0
+  private blenderKitRevealAllowed = false
   private readonly groundMesh: THREE.Mesh
   private readonly emberKitMaterials: THREE.MeshStandardMaterial[] = []
   private readonly rubblePlacements: THREE.Matrix4[] = []
@@ -131,9 +135,12 @@ export class RuinedCityEnvironment {
   constructor(isSoftwareGl = false, isMobileQuality = false) {
     this.group.name = 'RisesFromAshes_RuinedCity'
     this.legacyRuinGroup.name = 'RisesFromAshes_LegacyFallbackRuins'
+    this.legacyRuinGroup.visible = false
+    this.secondaryEffectsGroup.name = 'RisesFromAshes_SecondaryEffects'
+    this.secondaryEffectsGroup.visible = false
     this.blenderKitGroup.name = 'RisesFromAshes_BlenderKitRuins'
     this.blenderKitGroup.visible = false
-    this.group.add(this.legacyRuinGroup, this.blenderKitGroup)
+    this.group.add(this.legacyRuinGroup, this.secondaryEffectsGroup, this.blenderKitGroup)
     const rng = seededRandom(108941)
     const lowBudget = isSoftwareGl || isMobileQuality
 
@@ -320,6 +327,7 @@ export class RuinedCityEnvironment {
         inst.setMatrixAt(i, matrices[i])
       }
       inst.instanceMatrix.needsUpdate = true
+      inst.visible = false
       this.legacyRuinGroup.add(inst)
     }
 
@@ -404,7 +412,8 @@ export class RuinedCityEnvironment {
     const curtainMesh = new THREE.Mesh(curtainGeo, this.boundaryCurtainMat)
     curtainMesh.position.y = 25
     curtainMesh.renderOrder = 3
-    this.group.add(curtainMesh)
+    curtainMesh.visible = false
+    this.secondaryEffectsGroup.add(curtainMesh)
 
     // 6. Layer 3 — Distant Skyline Silhouettes (InstancedMesh, low poly, simpler on mobile)
     const skylineCount = lowBudget ? 16 : 34
@@ -431,7 +440,8 @@ export class RuinedCityEnvironment {
       skylineInst.setMatrixAt(i, dummy.matrix)
     }
     skylineInst.instanceMatrix.needsUpdate = true
-    this.group.add(skylineInst)
+    skylineInst.visible = false
+    this.secondaryEffectsGroup.add(skylineInst)
 
     // 7. Scattered Street & Base Rubble Debris (InstancedMesh)
     const rubbleCount = lowBudget ? 78 : 190
@@ -470,6 +480,7 @@ export class RuinedCityEnvironment {
       rubbleInst.setMatrixAt(i, dummy.matrix)
     }
     rubbleInst.instanceMatrix.needsUpdate = true
+    rubbleInst.visible = false
     this.legacyRuinGroup.add(rubbleInst)
 
     // Progressive enhancement: swap primitive ruins for sculpted Blender obsidian-gold architecture
@@ -552,7 +563,8 @@ export class RuinedCityEnvironment {
       plane.position.set(sx, sy, sz)
       plane.rotation.y = rotY
       plane.renderOrder = 1
-      this.group.add(plane)
+      plane.visible = false
+      this.secondaryEffectsGroup.add(plane)
     }
 
     // 9. Sparse Ambient Ruined-City Dust Motes (subtle atmospheric depth only — ONE unified GPU
@@ -875,6 +887,35 @@ export class RuinedCityEnvironment {
     }
   }
 
+  public setLegacyRuinsVisible(visible: boolean): void {
+    if (visible) this.blenderKitRevealAllowed = true
+    this.legacyRuinGroup.visible = visible
+    if (visible) {
+      for (const child of this.legacyRuinGroup.children) child.visible = true
+      this.legacyRevealCursor = this.legacyRuinGroup.children.length
+    }
+  }
+
+  public revealNextSecondary(): boolean {
+    this.secondaryEffectsGroup.visible = true
+    const children = this.secondaryEffectsGroup.children
+    if (this.secondaryRevealCursor >= children.length) return true
+    children[this.secondaryRevealCursor].visible = true
+    this.secondaryRevealCursor++
+    return this.secondaryRevealCursor >= children.length
+  }
+
+  public revealNextLegacyRuin(): boolean {
+    this.blenderKitRevealAllowed = true
+    if (this.blenderKitGroup.visible) return true
+    this.legacyRuinGroup.visible = true
+    const children = this.legacyRuinGroup.children
+    if (this.legacyRevealCursor >= children.length) return true
+    children[this.legacyRevealCursor].visible = true
+    this.legacyRevealCursor++
+    return this.legacyRevealCursor >= children.length
+  }
+
   public whenReady(): Promise<void> {
     return this.kitReadyPromise
   }
@@ -1036,8 +1077,12 @@ export class RuinedCityEnvironment {
       }
 
       this.legacyRuinGroup.visible = false
+      while (!this.blenderKitRevealAllowed && !this.disposed) {
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+      }
+      if (this.disposed) return
       this.blenderKitGroup.visible = true
-      await this.attachObjectsProgressively(stagedMeshes, 2)
+      await this.attachObjectsProgressively(stagedMeshes, 1)
     } catch (err) {
       dracoLoader.dispose()
       console.warn('[RuinedCityEnvironment] Blender ruins kit unavailable, keeping procedural ruins:', err)
@@ -1132,7 +1177,7 @@ export class RuinedCityEnvironment {
         })
       }
 
-      await this.attachObjectsProgressively(stagedHouses, 2)
+      await this.attachObjectsProgressively(stagedHouses, 1)
     } catch (err) {
       dracoLoader.dispose()
       console.warn('[RuinedCityEnvironment] Ruined houses GLB unavailable:', err)
