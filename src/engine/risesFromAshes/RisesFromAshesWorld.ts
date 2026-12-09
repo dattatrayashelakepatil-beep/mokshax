@@ -93,6 +93,8 @@ export class RisesFromAshesWorld {
 
   private readonly city: RuinedCityEnvironment
   private readonly crystals: CrystalLandmarks
+  private readonly sharedCrystalLight: THREE.PointLight
+  private readonly sharedPortalLight: THREE.PointLight
   private tunnel: TunnelAndPortal | null = null
   private disposed = false
   private tunnelMountTimer: number | null = null
@@ -193,8 +195,14 @@ export class RisesFromAshesWorld {
     this.root.name = 'RisesFromAshes_WorldRoot'
 
     const isMobileQuality = Boolean(callbacks.isMobileQuality || callbacks.isSoftwareGl)
+    // Pre-allocate constant PointLights on root at boot so late crystal/tunnel mounting
+    // never alters scene lightsHash or triggers full-scene MeshStandardMaterial recompiles.
+    this.sharedCrystalLight = new THREE.PointLight('#ffaa44', 0, 36, 1.6)
+    this.sharedPortalLight = new THREE.PointLight('#ffbe5c', 0, 90, 1.35)
+    this.root.add(this.sharedCrystalLight, this.sharedPortalLight)
+
     this.city = new RuinedCityEnvironment(Boolean(callbacks.isSoftwareGl), isMobileQuality)
-    this.crystals = new CrystalLandmarks(isMobileQuality)
+    this.crystals = new CrystalLandmarks(isMobileQuality, this.sharedCrystalLight)
     this.crystals.group.visible = Boolean(callbacks.startAtCheckpoint)
 
     this.root.add(this.city.group)
@@ -242,7 +250,7 @@ export class RisesFromAshesWorld {
   private ensureTunnel(isMobileQuality?: boolean): TunnelAndPortal {
     if (!this.tunnel) {
       const mobile = isMobileQuality ?? Boolean(this.callbacks.isMobileQuality || this.callbacks.isSoftwareGl)
-      this.tunnel = new TunnelAndPortal(mobile)
+      this.tunnel = new TunnelAndPortal(mobile, this.sharedPortalLight)
       this.tunnel.setDiscoveredCount(this.discoveredIds.size, this.checkpointReached)
       this.root.add(this.tunnel.group)
     }

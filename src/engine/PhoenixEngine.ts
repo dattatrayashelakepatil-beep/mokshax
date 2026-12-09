@@ -577,39 +577,48 @@ export class PhoenixEngine {
     const supportsFloatTarget = Boolean(
       gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')
     )
-    if (!this.isSoftwareGl && supportsFloatTarget) {
-      try {
-        const composer = new EffectComposer(this.renderer)
-        composer.setPixelRatio(dpr)
-        composer.setSize(w, h)
-        composer.addPass(new RenderPass(this.scene, this.camera))
-
-        const bloomPass = new UnrealBloomPass(
-          new THREE.Vector2(
-            Math.max(1, Math.floor(w / syncedProfile.bloomDiv)),
-            Math.max(1, Math.floor(h / syncedProfile.bloomDiv))
-          ),
-          syncedProfile.bloomStrength,
-          0.48,
-          0.92
-        )
-        composer.addPass(bloomPass)
-        composer.addPass(new OutputPass())
-
-        this.composer = composer
-        this.bloomPass = bloomPass
-        this.bloomSupported = true
-        this.bloomActive = syncedProfile.bloomEnabled
-      } catch (err) {
-        console.warn('[PhoenixEngine] Bloom composer unavailable, using direct renderer:', err)
-        this.composer = null
-        this.bloomPass = null
-        this.bloomSupported = false
-        this.bloomActive = false
-      }
-    }
+    this.bloomSupported = !this.isSoftwareGl && supportsFloatTarget
+    this.bloomActive = this.bloomSupported && syncedProfile.bloomEnabled
 
     this.canvas.addEventListener('webglcontextlost', this.handleContextLost)
+  }
+
+  private ensureComposer(): EffectComposer | null {
+    if (this.composer) return this.composer
+    if (!this.bloomSupported || this.isDisposed || !this.renderer) return null
+    try {
+      const profile = devicePerformanceManager.getProfile()
+      const w = window.innerWidth
+      const h = Math.max(window.innerHeight, 1)
+      const dpr = Math.min(window.devicePixelRatio || 1, this.currentDprCap)
+      const composer = new EffectComposer(this.renderer)
+      composer.setPixelRatio(dpr)
+      composer.setSize(w, h)
+      composer.addPass(new RenderPass(this.scene, this.camera))
+
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(
+          Math.max(1, Math.floor(w / profile.bloomDiv)),
+          Math.max(1, Math.floor(h / profile.bloomDiv))
+        ),
+        profile.bloomStrength,
+        0.48,
+        0.92
+      )
+      composer.addPass(bloomPass)
+      composer.addPass(new OutputPass())
+
+      this.composer = composer
+      this.bloomPass = bloomPass
+      return composer
+    } catch (err) {
+      console.warn('[PhoenixEngine] Bloom composer unavailable, using direct renderer:', err)
+      this.composer = null
+      this.bloomPass = null
+      this.bloomSupported = false
+      this.bloomActive = false
+      return null
+    }
   }
 
   private handleContextLost = (e: Event): void => {
@@ -2106,9 +2115,13 @@ export class PhoenixEngine {
     this.particleAssembly?.setQualityScale(profile.assemblyScale)
     this.realms?.setQualityScale(profile.fireScale)
 
-    if (this.facialCatchlight) this.facialCatchlight.visible = profile.secondaryLightsEnabled
-    if (this.warmFillLight) this.warmFillLight.visible = profile.secondaryLightsEnabled
-    if (this.shaftRimLight) this.shaftRimLight.visible = profile.secondaryLightsEnabled
+    // Keep secondary lights visible=true across all quality tiers so switching profiles
+    // never alters scene lightsHash or forces a full-scene MeshStandardMaterial recompile.
+    if (!profile.secondaryLightsEnabled) {
+      if (this.facialCatchlight) this.facialCatchlight.intensity = 0
+      if (this.warmFillLight) this.warmFillLight.intensity = 0
+      if (this.shaftRimLight) this.shaftRimLight.intensity = 0
+    }
 
     this.bloomActive = this.bloomSupported && profile.bloomEnabled
 
@@ -2363,22 +2376,9 @@ export class PhoenixEngine {
             })
           }
 
-          // Skip heavy post-processing bloom on mobile or first 1.5s of cold intro
-          if (
-            this.bloomActive &&
-            this.composer &&
-            !this.ashesMobileQuality &&
-            this.ashesIntroElapsed >= 1.5
-          ) {
-            try {
-              this.composer.render()
-            } catch {
-              this.bloomActive = false
-              this.renderer.render(this.scene, this.camera)
-            }
-          } else {
-            this.renderer.render(this.scene, this.camera)
-          }
+          // Keep Ashes Intro on direct ACESFilmicToneMapping + emissive/additive shaders without
+          // EffectComposer/UnrealBloomPass so mid-intro Bloom compilation never freezes frames.
+          this.renderer.render(this.scene, this.camera)
 
           this.ashesRenderedFrames++
           this.ashesIntroElapsed += dt
@@ -3110,16 +3110,16 @@ export class PhoenixEngine {
 
         const needsBloom =
           this.bloomActive &&
-          this.composer &&
           Boolean(
             this.gltfGroup?.visible ||
               this.mediaMesh?.visible ||
               (featherSample && featherSample.active)
           )
 
-        if (needsBloom && this.composer) {
+        const composer = needsBloom ? this.ensureComposer() : null
+        if (composer) {
           try {
-            this.composer.render()
+            composer.render()
           } catch (err) {
             console.warn('[PhoenixEngine] Composer render failed, falling back to direct pass:', err)
             this.bloomActive = false

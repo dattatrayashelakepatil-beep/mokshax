@@ -15,7 +15,6 @@ interface CrystalLandmarkInstance {
   coreAshMat: THREE.ShaderMaterial
   lightColumnMesh: THREE.Mesh
   lightColumnMat: THREE.ShaderMaterial
-  accentLight: THREE.PointLight
   silhouetteGroup: THREE.Group
   comebackShards: THREE.Mesh[]
   particleMat: THREE.ShaderMaterial
@@ -96,8 +95,12 @@ export class CrystalLandmarks {
   private crystalReadyPromise: Promise<void> = Promise.resolve()
   private disposed = false
 
-  constructor(isMobileQuality = false) {
+  private readonly sharedAccentLight: THREE.PointLight | null
+  private readonly sharedLightTargetColor = new THREE.Color('#ffaa44')
+
+  constructor(isMobileQuality = false, sharedAccentLight: THREE.PointLight | null = null) {
     this.isMobileQuality = isMobileQuality
+    this.sharedAccentLight = sharedAccentLight
     this.group.name = 'RisesFromAshes_CrystalLandmarks'
     const buildPromise = this.buildLandmarksProgressively()
     this.crystalReadyPromise = Promise.all([buildPromise, this.loadCrystalAsset()]).then(() => undefined)
@@ -366,10 +369,8 @@ export class CrystalLandmarks {
 
       root.add(crystalPivot)
 
-      // 7. Local landmark accent point light
-      const accentLight = new THREE.PointLight(def.accentHex, 1.8, 30, 1.65)
-      accentLight.position.set(0, def.position[1] + 0.4, 0)
-      root.add(accentLight)
+      // 7. Local landmark accent light is handled by a single pre-allocated shared PointLight
+      // on RisesFromAshesWorld.root so adding/culling crystals never changes scene lightsHash.
 
       // 8. Distinct per-crystal exterior orbital particle behavior
       const particleMat = this.buildCrystalParticles(def, i, root)
@@ -388,7 +389,6 @@ export class CrystalLandmarks {
         coreAshMat,
         lightColumnMesh,
         lightColumnMat,
-        accentLight,
         silhouetteGroup,
         comebackShards,
         particleMat,
@@ -741,7 +741,7 @@ export class CrystalLandmarks {
               transparent: true,
               opacity: 0.34,
               depthWrite: false,
-              side: THREE.DoubleSide,
+              side: THREE.FrontSide,
             })
           : null
         if (innerInclusionMat) {
@@ -799,6 +799,9 @@ export class CrystalLandmarks {
     const blendRate = 1 - Math.exp(-dt * 4.5)
     _tmpCamPos.copy(cameraPos)
 
+    let closestInst: CrystalLandmarkInstance | null = null
+    let closestDistSq = Infinity
+
     this.instances.forEach((inst) => {
       const targetNearby = inst.def.id === nearbyCrystalId && !inst.discovered ? 1 : 0
       inst.nearbyBlend += (targetNearby - inst.nearbyBlend) * blendRate
@@ -820,9 +823,11 @@ export class CrystalLandmarks {
       inst.innerTextPivot.getWorldPosition(_tmpWorldPos)
       inst.innerTextPivot.lookAt(_tmpCamPos)
 
-      // Distance-cull crystal PointLights so distant shards don't add per-fragment light loops
       const distSq = _tmpWorldPos.distanceToSquared(_tmpCamPos)
-      inst.accentLight.visible = distSq < 42 * 42 || inst.nearbyBlend > 0.02
+      if (distSq < closestDistSq) {
+        closestDistSq = distSq
+        closestInst = inst
+      }
 
       // Smooth smoky amber glass clearing & subtle champagne-gold edge reflection on discovery
       inst.crystalMaterial.opacity = 0.54 - dAnim * 0.30
@@ -866,11 +871,28 @@ export class CrystalLandmarks {
         }
       }
 
-      inst.accentLight.intensity = 1.6 + inst.nearbyBlend * 1.6 + dAnim * 2.4
       inst.particleMat.uniforms.uTime.value = time
       inst.particleMat.uniforms.uDiscover.value = dAnim
       inst.particleMat.uniforms.uNearby.value = inst.nearbyBlend
     })
+
+    if (this.sharedAccentLight) {
+      const activeInst = closestInst as CrystalLandmarkInstance | null
+      if (activeInst && closestDistSq < 56 * 56) {
+        const distFade = Math.max(0, 1 - Math.sqrt(closestDistSq) / 56)
+        this.sharedAccentLight.position.set(
+          activeInst.def.position[0],
+          activeInst.def.position[1] + 0.4,
+          activeInst.def.position[2]
+        )
+        this.sharedLightTargetColor.set(activeInst.def.accentHex)
+        this.sharedAccentLight.color.lerp(this.sharedLightTargetColor, 0.2)
+        this.sharedAccentLight.intensity =
+          (1.6 + activeInst.nearbyBlend * 1.6 + activeInst.discoverAnim * 2.4) * distFade
+      } else {
+        this.sharedAccentLight.intensity = 0
+      }
+    }
   }
 
   public dispose(): void {

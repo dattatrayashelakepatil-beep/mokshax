@@ -24,8 +24,11 @@ export class TunnelAndPortal {
   private readonly portalMesh: THREE.Mesh
   private readonly portalMat: THREE.ShaderMaterial
   private readonly sealHaloMat: THREE.ShaderMaterial
-  private readonly portalLight: THREE.PointLight
-  private readonly entranceLight: THREE.PointLight
+  private readonly portalLight: THREE.PointLight | null
+  private readonly entranceLight: THREE.PointLight | null
+  private readonly sharedPortalLight: THREE.PointLight | null
+  private readonly entranceLightPos = new THREE.Vector3()
+  private readonly portalLightPos = new THREE.Vector3()
   private readonly streamMat: THREE.ShaderMaterial
 
   private readonly geometries: THREE.BufferGeometry[] = []
@@ -35,7 +38,8 @@ export class TunnelAndPortal {
   private unlocked = false
   private unlockAnim = 0
 
-  constructor(isMobileQuality = false) {
+  constructor(isMobileQuality = false, sharedPortalLight: THREE.PointLight | null = null) {
+    this.sharedPortalLight = sharedPortalLight
     this.group.name = 'RisesFromAshes_TunnelAndPortal'
 
     const pts = TUNNEL_WAYPOINTS.map(([x, y, z]) => new THREE.Vector3(x, y, z))
@@ -264,10 +268,12 @@ export class TunnelAndPortal {
       flame.renderOrder = 4
       gateGroup.add(flame)
 
-      const bLight = new THREE.PointLight('#ff8c2e', 2.4, 28, 1.7)
-      bLight.position.set(brazierX, 8.6, brazierZ + 0.8)
-      gateGroup.add(bLight)
-      this.brazierLights.push(bLight)
+      if (!this.sharedPortalLight) {
+        const bLight = new THREE.PointLight('#ff8c2e', 2.4, 28, 1.7)
+        bLight.position.set(brazierX, 8.6, brazierZ + 0.8)
+        gateGroup.add(bLight)
+        this.brazierLights.push(bLight)
+      }
     }
 
     // Broken crown keystone with gold repair seam at top of gateway arch
@@ -511,9 +517,14 @@ export class TunnelAndPortal {
     this.beaconMesh.renderOrder = 2
     this.group.add(this.beaconMesh)
 
-    this.entranceLight = new THREE.PointLight('#ffbe5c', 0, 56, 1.5)
-    this.entranceLight.position.set(entrancePt.x, entrancePt.y + 2, entrancePt.z + 5)
-    this.group.add(this.entranceLight)
+    this.entranceLightPos.set(entrancePt.x, entrancePt.y + 2, entrancePt.z + 5)
+    if (!this.sharedPortalLight) {
+      this.entranceLight = new THREE.PointLight('#ffbe5c', 0, 56, 1.5)
+      this.entranceLight.position.copy(this.entranceLightPos)
+      this.group.add(this.entranceLight)
+    } else {
+      this.entranceLight = null
+    }
 
     // 6. Streaming energy particles along tunnel spline (visible once unlocked)
     const streamCount = isMobileQuality ? 300 : 680
@@ -648,9 +659,14 @@ export class TunnelAndPortal {
     this.portalMesh.renderOrder = 5
     this.group.add(this.portalMesh)
 
-    this.portalLight = new THREE.PointLight('#ffd888', 0, 95, 1.3)
-    this.portalLight.position.set(exitPt.x, exitPt.y, exitPt.z + 6)
-    this.group.add(this.portalLight)
+    this.portalLightPos.set(exitPt.x, exitPt.y, exitPt.z + 6)
+    if (!this.sharedPortalLight) {
+      this.portalLight = new THREE.PointLight('#ffd888', 0, 95, 1.3)
+      this.portalLight.position.copy(this.portalLightPos)
+      this.group.add(this.portalLight)
+    } else {
+      this.portalLight = null
+    }
   }
 
   public setDiscoveredCount(count: number, instantUnlock = false): void {
@@ -713,7 +729,9 @@ export class TunnelAndPortal {
     this.beaconMat.uniforms.uTime.value = time
     this.beaconMat.uniforms.uIntensity.value = this.unlockAnim * 0.34 * (1 - tunnelProgress * 0.9)
 
-    this.entranceLight.intensity = this.unlockAnim * 1.55 * (1 - tunnelProgress * 0.85)
+    if (this.entranceLight) {
+      this.entranceLight.intensity = this.unlockAnim * 1.55 * (1 - tunnelProgress * 0.85)
+    }
 
     this.streamMat.uniforms.uTime.value = time
     this.streamMat.uniforms.uUnlocked.value = this.unlockAnim
@@ -724,7 +742,13 @@ export class TunnelAndPortal {
     this.portalMesh.visible = this.unlockAnim > 0.04
     this.portalMat.uniforms.uTime.value = time
     this.portalMat.uniforms.uIntensity.value = this.unlockAnim * (0.20 + easedLate * 0.82)
-    this.portalLight.intensity = this.unlockAnim * (0.75 + easedLate * 4.8)
+    if (this.portalLight) {
+      this.portalLight.intensity = this.unlockAnim * (0.75 + easedLate * 4.8)
+    } else if (this.sharedPortalLight) {
+      const blend = Math.min(1, Math.max(0, tunnelProgress * 1.4))
+      this.sharedPortalLight.position.lerpVectors(this.entranceLightPos, this.portalLightPos, blend)
+      this.sharedPortalLight.intensity = this.unlockAnim * (1.55 + easedLate * 4.2)
+    }
   }
 
   public dispose(): void {

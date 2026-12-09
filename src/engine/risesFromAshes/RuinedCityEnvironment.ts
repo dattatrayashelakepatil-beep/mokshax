@@ -122,6 +122,7 @@ export class RuinedCityEnvironment {
   private legacyRevealCursor = 0
   private secondaryRevealCursor = 0
   private blenderKitRevealAllowed = false
+  private attachQueue: Promise<void> = Promise.resolve()
   private readonly groundMesh: THREE.Mesh
   private readonly emberKitMaterials: THREE.MeshStandardMaterial[] = []
   private readonly rubblePlacements: THREE.Matrix4[] = []
@@ -299,7 +300,9 @@ export class RuinedCityEnvironment {
       rubbleCharred: [],
       emberCore: [],
     }
-    const maxInteriorLights = lowBudget ? 2 : 4
+    // Rely on centralEmberLight + OW_EmberFissure emissive materials rather than extra PointLights
+    // so MeshStandardMaterial shaders stay compact and share one constant light count.
+    const maxInteriorLights = 0
     for (let i = 0; i < RUINED_BUILDING_OBSTACLES.length; i++) {
       const b = RUINED_BUILDING_OBSTACLES[i]
       this.collectModularRuinInstances(b, rng, buckets, maxInteriorLights)
@@ -1186,19 +1189,23 @@ export class RuinedCityEnvironment {
 
   private async attachObjectsProgressively(
     objects: readonly THREE.Object3D[],
-    batchSize = 2
+    batchSize = 1
   ): Promise<void> {
     if (objects.length === 0 || this.disposed) return
-    for (let i = 0; i < objects.length; i += batchSize) {
-      if (this.disposed) return
-      const end = Math.min(objects.length, i + batchSize)
-      for (let j = i; j < end; j++) {
-        this.blenderKitGroup.add(objects[j])
-      }
-      if (end < objects.length && typeof window !== 'undefined' && window.requestAnimationFrame) {
-        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+    const run = async () => {
+      for (let i = 0; i < objects.length; i += batchSize) {
+        if (this.disposed) return
+        const end = Math.min(objects.length, i + batchSize)
+        for (let j = i; j < end; j++) {
+          this.blenderKitGroup.add(objects[j])
+        }
+        if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+          await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+        }
       }
     }
+    this.attachQueue = this.attachQueue.then(run, run)
+    return this.attachQueue
   }
 
   private async loadDestroyedGround(): Promise<void> {
@@ -1247,7 +1254,7 @@ export class RuinedCityEnvironment {
 
       // Keep procedural ember-fissure ground tucked slightly underneath so far-distance horizon stays seamless
       this.groundMesh.position.y = -0.35
-      this.group.add(root)
+      await this.attachObjectsProgressively([root], 1)
     } catch (err) {
       dracoLoader.dispose()
       console.warn('[RuinedCityEnvironment] Destroyed ground GLB unavailable, keeping procedural floor:', err)
