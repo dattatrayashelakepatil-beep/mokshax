@@ -1107,6 +1107,7 @@ export class RisesFromAshesWorld {
       renewalWarmth,
       freeFlightFactor,
       boundaryProximity: this.boundaryProximity,
+      cameraPos: this.camPos,
     })
     this.crystals.update(elapsedTime, dt, this.nearbyCrystal?.id ?? null, this.camPos)
     this.tunnel?.update(elapsedTime, dt, this.tunnelProgress)

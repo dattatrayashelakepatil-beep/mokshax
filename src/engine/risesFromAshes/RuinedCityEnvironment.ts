@@ -8,6 +8,7 @@ import {
   type BuildingArchetype,
   type BuildingObstacleDef,
 } from './risesFromAshesLogic'
+import { Hybrid25DEnvironment, resolveRuinedEnvMode, type RuinedEnvMode } from './Hybrid25DEnvironment'
 
 function seededRandom(seed: number): () => number {
   let s = seed >>> 0
@@ -127,6 +128,8 @@ export class RuinedCityEnvironment {
   private readonly emberKitMaterials: THREE.MeshStandardMaterial[] = []
   private readonly rubblePlacements: THREE.Matrix4[] = []
   private kitReadyPromise: Promise<void> = Promise.resolve()
+  private readonly envMode: RuinedEnvMode
+  private hybrid25d: Hybrid25DEnvironment | null = null
   private disposed = false
 
   private readonly geometries: THREE.BufferGeometry[] = []
@@ -134,6 +137,7 @@ export class RuinedCityEnvironment {
   private readonly textures: THREE.Texture[] = []
 
   constructor(isSoftwareGl = false, isMobileQuality = false) {
+    this.envMode = resolveRuinedEnvMode()
     this.group.name = 'RisesFromAshes_RuinedCity'
     this.legacyRuinGroup.name = 'RisesFromAshes_LegacyFallbackRuins'
     this.legacyRuinGroup.visible = false
@@ -170,6 +174,8 @@ export class RuinedCityEnvironment {
         uTime: { value: 0 },
         uEmberGlow: { value: 0.24 },
         uRenewal: { value: 0.0 },
+        uGroundTex: { value: null },
+        uHasGroundTex: { value: 0.0 },
       },
       vertexShader: /* glsl */ `
         varying vec3 vWorldPos;
@@ -185,6 +191,8 @@ export class RuinedCityEnvironment {
         uniform float uTime;
         uniform float uEmberGlow;
         uniform float uRenewal;
+        uniform sampler2D uGroundTex;
+        uniform float uHasGroundTex;
         varying vec3 vWorldPos;
         varying vec3 vNormal;
 
@@ -215,6 +223,11 @@ export class RuinedCityEnvironment {
           vec3 darkBasalt = vec3(0.06, 0.048, 0.04);
           vec3 ashDust = vec3(0.125, 0.102, 0.086);
           vec3 baseCol = mix(darkBasalt, ashDust, n2 * 0.65);
+
+          if (uHasGroundTex > 0.5) {
+            vec3 texCol = texture2D(uGroundTex, vWorldPos.xz * 0.055).rgb;
+            baseCol = mix(texCol * 0.58, baseCol, 0.22);
+          }
 
           vec3 sunDir = normalize(vec3(0.35, 0.72, -0.55));
           float diff = max(dot(normalize(vNormal), sunDir), 0.0);
@@ -361,7 +374,9 @@ export class RuinedCityEnvironment {
       boundaryWallInst.setMatrixAt(i, dummy.matrix)
     }
     boundaryWallInst.instanceMatrix.needsUpdate = true
-    this.group.add(boundaryWallInst)
+    if (this.envMode === 'original') {
+      this.group.add(boundaryWallInst)
+    }
 
     // 5. Visible Amber Ash Curtain around the fixed world boundary (fades in smoothly as player approaches)
     const curtainGeo = new THREE.CylinderGeometry(
@@ -444,7 +459,9 @@ export class RuinedCityEnvironment {
     }
     skylineInst.instanceMatrix.needsUpdate = true
     skylineInst.visible = false
-    this.secondaryEffectsGroup.add(skylineInst)
+    if (this.envMode === 'original') {
+      this.secondaryEffectsGroup.add(skylineInst)
+    }
 
     // 7. Scattered Street & Base Rubble Debris (InstancedMesh)
     const rubbleCount = lowBudget ? 78 : 190
@@ -486,12 +503,26 @@ export class RuinedCityEnvironment {
     rubbleInst.visible = false
     this.legacyRuinGroup.add(rubbleInst)
 
-    // Progressive enhancement: swap primitive ruins for sculpted Blender obsidian-gold architecture
-    this.kitReadyPromise = this.loadBlenderRuinKit(lowBudget)
-    // Lazy non-blocking ruined farmhouse & broken house outskirts (zero landing-page delay)
-    void this.loadRuinedHousesKit(lowBudget)
-    // Lazy non-blocking sculpted destroyed ground floor
-    void this.loadDestroyedGround()
+    if (this.envMode === 'hybrid') {
+      skylineInst.visible = false
+      rubbleInst.visible = false
+      this.hybrid25d = new Hybrid25DEnvironment(
+        {
+          uGroundTex: this.groundMat.uniforms.uGroundTex as { value: THREE.Texture | null },
+          uHasGroundTex: this.groundMat.uniforms.uHasGroundTex as { value: number },
+        },
+        lowBudget
+      )
+      this.group.add(this.hybrid25d.group)
+      this.kitReadyPromise = this.hybrid25d.whenReady()
+    } else {
+      // Progressive enhancement: swap primitive ruins for sculpted Blender obsidian-gold architecture
+      this.kitReadyPromise = this.loadBlenderRuinKit(lowBudget)
+      // Lazy non-blocking ruined farmhouse & broken house outskirts (zero landing-page delay)
+      void this.loadRuinedHousesKit(lowBudget)
+      // Lazy non-blocking sculpted destroyed ground floor
+      void this.loadDestroyedGround()
+    }
 
     // 8. Soft Atmospheric Smoke Haze Layers (renderOrder = 1, depthWrite = false)
     const smokeGeo = new THREE.PlaneGeometry(58, 22)
@@ -891,6 +922,7 @@ export class RuinedCityEnvironment {
   }
 
   public setLegacyRuinsVisible(visible: boolean): void {
+    if (this.envMode === 'hybrid') return
     if (visible) this.blenderKitRevealAllowed = true
     this.legacyRuinGroup.visible = visible
     if (visible) {
@@ -909,6 +941,7 @@ export class RuinedCityEnvironment {
   }
 
   public revealNextLegacyRuin(): boolean {
+    if (this.envMode === 'hybrid') return true
     this.blenderKitRevealAllowed = true
     if (this.blenderKitGroup.visible) return true
     this.legacyRuinGroup.visible = true
@@ -932,6 +965,7 @@ export class RuinedCityEnvironment {
       renewalWarmth: number
       freeFlightFactor: number
       boundaryProximity: number
+      cameraPos?: THREE.Vector3
     }
   ): void {
     const {
@@ -941,7 +975,19 @@ export class RuinedCityEnvironment {
       renewalWarmth,
       freeFlightFactor,
       boundaryProximity,
+      cameraPos,
     } = params
+
+    if (this.hybrid25d && cameraPos) {
+      this.hybrid25d.update({
+        time,
+        cityVisibility,
+        ashAscension,
+        formationProgress,
+        renewalWarmth,
+        cameraPos,
+      })
+    }
 
     this.groundMat.uniforms.uTime.value = time
     this.groundMat.uniforms.uEmberGlow.value = 0.24 + ashAscension * 0.46 + formationProgress * 0.42
@@ -1263,6 +1309,8 @@ export class RuinedCityEnvironment {
 
   public dispose(): void {
     this.disposed = true
+    this.hybrid25d?.dispose()
+    this.hybrid25d = null
     for (const g of this.geometries) g.dispose()
     for (const m of this.materials) m.dispose()
     for (const t of this.textures) t.dispose()
