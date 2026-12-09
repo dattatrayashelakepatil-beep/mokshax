@@ -41,7 +41,7 @@ import { RegistrationModal } from './components/RegistrationModal'
 import { FooterSection } from './components/FooterSection'
 import { AudioControl } from './components/AudioControl'
 import { CinematicLoader } from './components/CinematicLoader'
-import { ChapterRail, SectionDivider } from './components/ui/SectionPrimitives'
+import { SectionDivider } from './components/ui/SectionPrimitives'
 import { MokshaButton } from './components/ui/MokshaButton'
 import { soundEngine } from './engine/SoundEngine'
 import { DEFAULT_PHOENIX_CONFIG, loadPhoenixAssetConfig } from './config/phoenixConfig'
@@ -761,9 +761,6 @@ export function App() {
             onMenuOpenChange={handleNavMenuChange}
             onRegisterClick={handleRegisterOpen}
           />
-          {!overlayOpen && (
-            <ChapterRail activeScene={activeScene} onNavigate={scrollToSection} />
-          )}
         </div>
       )}
 

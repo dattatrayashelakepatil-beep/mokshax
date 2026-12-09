@@ -146,7 +146,20 @@ export function GuestsShowcaseSection({ onModalOpenChange }: GuestsShowcaseSecti
           'linear-gradient(to bottom, transparent 0%, rgba(8, 6, 4, 0.94) 10%, rgba(8, 6, 4, 0.96) 90%, transparent 100%)',
       }}
     >
-      <div className="relative z-10 container-editorial xl:pr-14 px-5 sm:px-8 lg:px-14">
+      <div className="relative z-10 container-editorial px-5 sm:px-8 lg:px-14">
+        {/* Restrained 2026 Lineup Status Header */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-10 sm:pb-12 mb-10 sm:mb-12 border-b border-[#A98743]/22">
+          <h2
+            id="legacy-archive-heading"
+            className="type-section text-[#FFF0D6]"
+          >
+            Artists
+          </h2>
+          <p className="type-meta text-[#E8C98D]">
+            2026 Lineup · To be announced
+          </p>
+        </div>
+
         {/* Curated Visual Exhibition Composition — Large Archival Portrait + Editorial Selection */}
         <div
           className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start"
@@ -191,23 +204,14 @@ export function GuestsShowcaseSection({ onModalOpenChange }: GuestsShowcaseSecti
           {/* Right: Curatorial Exhibition Notes & Asymmetric Portrait Selector */}
           <div className="lg:col-span-7 flex flex-col justify-between gap-10" data-reveal="up">
             <div className="space-y-6">
-              <div>
-                <p className="type-meta text-[#E8C98D] mb-3">Archive</p>
-                <h2
-                  id="legacy-archive-heading"
-                  className="type-section text-[#FFF0D6]"
-                >
-                  Past <span className="text-gold">Guests</span>
-                </h2>
-              </div>
+              <p className="type-meta text-[#D8C5A5]/80">Past Editions</p>
 
               {/* Selected Guest Dossier (verified archive fields only) */}
-              <div className="pt-6 border-t border-[#A98743]/24 space-y-4">
+              <div className="pt-5 border-t border-[#A98743]/24 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 type-meta">
                   <span className="text-[#E8C98D]">
                     {activeEntry.editionTitle} · {activeEntry.yearDisplay}
                   </span>
-                  <span className="text-[#D8C5A5]/75">{activeEntry.statusLabel}</span>
                 </div>
 
                 <div>
@@ -315,7 +319,7 @@ export function GuestsShowcaseSection({ onModalOpenChange }: GuestsShowcaseSecti
           <div className="relative my-auto w-full max-w-4xl rounded-[4px] border border-[#A98743]/28 bg-[#15100C] p-5 sm:p-8 lg:p-10">
             <div className="flex items-center justify-between gap-4 pb-5 border-b border-[#FFF0D6]/[0.08]">
               <span className="type-meta text-[#E8C98D]">
-                Legacy Exhibition
+                Past Edition
               </span>
 
               <MokshaButton

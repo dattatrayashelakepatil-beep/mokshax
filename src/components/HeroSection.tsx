@@ -1,6 +1,7 @@
 import { ArrowDown } from 'lucide-react'
 import type { FestivalConfigData } from '../config/festivalData'
 import { soundEngine } from '../engine/SoundEngine'
+import { MokshaButton } from './ui/MokshaButton'
 
 interface HeroSectionProps {
   festival: FestivalConfigData
@@ -8,46 +9,11 @@ interface HeroSectionProps {
   onRegisterClick: () => void
 }
 
-function TicketPassIcon() {
-  return (
-    <svg
-      width="32"
-      height="22"
-      viewBox="0 0 32 22"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0 drop-shadow-[0_2px_6px_rgba(240,120,34,0.35)]"
-    >
-      <defs>
-        <linearGradient id="mokshaTicketGold" x1="2" y1="2" x2="30" y2="20" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFF0D6" />
-          <stop offset="45%" stopColor="#E8C98D" />
-          <stop offset="100%" stopColor="#B8863B" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M3.5 3.5C3.5 2.67 4.17 2 5 2H27C27.83 2 28.5 2.67 28.5 3.5V8.1C27.12 8.32 26.06 9.52 26.06 11C26.06 12.48 27.12 13.68 28.5 13.9V18.5C28.5 19.33 27.83 20 27 20H5C4.17 20 3.5 19.33 3.5 18.5V13.9C4.88 13.68 5.94 12.48 5.94 11C5.94 9.52 4.88 8.32 3.5 8.1V3.5Z"
-        fill="url(#mokshaTicketGold)"
-        stroke="#FFF0D6"
-        strokeOpacity="0.45"
-        strokeWidth="0.9"
-      />
-      <line
-        x1="21.2"
-        y1="4.5"
-        x2="21.2"
-        y2="17.5"
-        stroke="#080604"
-        strokeOpacity="0.48"
-        strokeWidth="1.1"
-        strokeDasharray="2 2"
-      />
-      <rect x="8.2" y="7.5" width="9.5" height="7" rx="1" stroke="#080604" strokeOpacity="0.48" strokeWidth="1" />
-    </svg>
-  )
-}
-
 export function HeroSection({ festival, onExploreClick, onRegisterClick }: HeroSectionProps) {
+  const dateSummary = festival.dates.isConfirmed
+    ? `${festival.dates.dayDisplay} ${festival.dates.monthDisplay} ${festival.dates.yearTarget}`
+    : `${festival.dates.yearTarget} · Dates TBA`
+
   return (
     <section
       id="hero"
@@ -79,22 +45,26 @@ export function HeroSection({ festival, onExploreClick, onRegisterClick }: HeroS
           </h1>
 
           <p className="mt-2.5 sm:mt-3 font-body text-xs sm:text-sm uppercase tracking-[0.24em] text-[#FFF0D6]/85 hero-stagger">
-            A DECADE OF CULTURE.
+            {festival.edition.tagline}
           </p>
 
-          {/* Compact 3D Ticket-Inspired Passes Control */}
+          <p className="mt-3 font-body text-xs sm:text-sm text-[#D8C5A5] tracking-[0.04em] hero-stagger">
+            NIT Agartala&apos;s cultural festival · {dateSummary}
+          </p>
+
+          {/* Primary Passes Action */}
           <div className="mt-6 sm:mt-7 hero-stagger">
-            <button
-              type="button"
+            <MokshaButton
+              variant="primary"
+              size="md"
               onClick={() => {
                 soundEngine.playUiCue('cta')
                 onRegisterClick()
               }}
-              aria-label="Open passes"
-              className="moksha-ticket-btn"
+              className="uppercase tracking-[0.14em] px-7"
             >
-              <TicketPassIcon />
-            </button>
+              Passes
+            </MokshaButton>
           </div>
         </div>
       </div>

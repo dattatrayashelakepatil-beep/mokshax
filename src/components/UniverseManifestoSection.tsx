@@ -62,13 +62,18 @@ export const UniverseManifestoSection = forwardRef<
     },
   }))
 
+  const dateText = festival.dates.isConfirmed
+    ? `${festival.dates.dayDisplay} ${festival.dates.monthDisplay} ${festival.dates.yearTarget}`
+    : `TBA · ${festival.dates.yearTarget}`
+  const passText = festival.links.registerUrl.startsWith('#') ? 'Opening Soon' : 'Available'
+
   return (
     <section
       id="universe"
       data-scene="universe"
       className="relative section-shell"
     >
-      <div className="container-editorial xl:pr-14 space-y-24 sm:space-y-32">
+      <div className="container-editorial space-y-20 sm:space-y-28">
         {/* Scroll-Driven Edition I -> X & Festival Calendar Odometer */}
         <div id="odometer-trigger" data-reveal="up">
           <EditionDateOdometer
@@ -80,52 +85,54 @@ export const UniverseManifestoSection = forwardRef<
           />
         </div>
 
-        {/* Scroll-Illuminated Editorial Manifesto */}
-        <div id="manifesto-trigger" className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          <div className="lg:col-span-3 lg:sticky lg:top-28">
-            <p className="type-meta text-[#E8C98D]">Manifesto</p>
+        {/* Essential Event Information — Clean Editorial Strip */}
+        <dl
+          className="grid grid-cols-2 lg:grid-cols-4 gap-8 py-8 border-y border-[#A98743]/22"
+          data-reveal="up"
+        >
+          <div>
+            <dt className="type-meta text-[#E8C98D]">Date</dt>
+            <dd className="mt-2 font-display text-lg sm:text-xl text-[#FFF0D6]">{dateText}</dd>
           </div>
-
-          <div className="lg:col-span-9">
-            {TOKENIZED_MANIFESTO.paragraphs.map((tokens, pIdx) => (
-              <p
-                key={pIdx}
-                className="font-body text-[clamp(1.2rem,2vw,1.55rem)] font-normal leading-[1.64] text-balance max-w-[46ch]"
-              >
-                {tokens.map(({ word, isGold, idx }) => (
-                  <span
-                    key={idx}
-                    ref={(node) => {
-                      wordRefs.current[idx] = node
-                    }}
-                    data-gold={isGold ? '1' : '0'}
-                    className="inline-block mr-[0.28em]"
-                    style={{
-                      opacity: 0.72,
-                      color: isGold ? '#E8C98D' : '#FFF0D6',
-                    }}
-                  >
-                    {word}
-                  </span>
-                ))}
-              </p>
-            ))}
+          <div>
+            <dt className="type-meta text-[#E8C98D]">Venue</dt>
+            <dd className="mt-2 font-display text-lg sm:text-xl text-[#FFF0D6]">NIT Agartala</dd>
           </div>
-        </div>
-
-        {/* Restrained Institutional Stewardship Colophon */}
-        <div className="py-10 sm:py-12" data-reveal="up">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-12 items-baseline">
-            <div className="lg:col-span-3">
-              <p className="type-meta text-[#E8C98D]">Organised By</p>
-            </div>
-
-            <div className="lg:col-span-9">
-              <h3 className="type-subheading text-[#FFF0D6]">
-                Gymkhana · Board of Cultural Committee, NIT Agartala
-              </h3>
-            </div>
+          <div>
+            <dt className="type-meta text-[#E8C98D]">Location</dt>
+            <dd className="mt-2 font-display text-lg sm:text-xl text-[#FFF0D6]">Jirania, Tripura</dd>
           </div>
+          <div>
+            <dt className="type-meta text-[#E8C98D]">Passes</dt>
+            <dd className="mt-2 font-display text-lg sm:text-xl text-[#FFF0D6]">{passText}</dd>
+          </div>
+        </dl>
+
+        {/* Scroll-Illuminated Editorial Statement */}
+        <div id="manifesto-trigger" className="max-w-3xl">
+          {TOKENIZED_MANIFESTO.paragraphs.map((tokens, pIdx) => (
+            <p
+              key={pIdx}
+              className="font-body text-[clamp(1.2rem,2.1vw,1.6rem)] font-normal leading-[1.6] text-balance"
+            >
+              {tokens.map(({ word, isGold, idx }) => (
+                <span
+                  key={idx}
+                  ref={(node) => {
+                    wordRefs.current[idx] = node
+                  }}
+                  data-gold={isGold ? '1' : '0'}
+                  className="inline-block mr-[0.28em]"
+                  style={{
+                    opacity: 0.72,
+                    color: isGold ? '#E8C98D' : '#FFF0D6',
+                  }}
+                >
+                  {word}
+                </span>
+              ))}
+            </p>
+          ))}
         </div>
       </div>
     </section>

@@ -64,40 +64,29 @@ export function FooterSection({ festival, onNavigate }: FooterSectionProps) {
 
         {/* Structured Institutional Colophon Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 py-10">
-          {/* Identity & Stewardship */}
-          <div className="sm:col-span-2 lg:col-span-4 space-y-3">
-            <p className="type-meta text-[#E8C98D]">
-              Stewardship
-            </p>
-            <p className="type-body text-[#D8C5A5] max-w-[32ch]">
-              Gymkhana &amp; BCC, NIT Agartala.
-            </p>
-          </div>
-
-          {/* Programme Chapters */}
+          {/* Essential Navigation */}
           <div className="lg:col-span-4 space-y-3">
             <p className="type-meta text-[#E8C98D]">
-              Chapters
+              Explore
             </p>
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 font-body text-xs sm:text-sm text-[#D8C5A5]">
-              {CHAPTER_INDEX_ITEMS.slice(0, 8).map((item) => (
+            <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5 font-body text-xs sm:text-sm text-[#D8C5A5]">
+              {CHAPTER_INDEX_ITEMS.filter((item) =>
+                ['arenas', 'guests', 'chairman', 'universe'].includes(item.id)
+              ).map((item) => (
                 <li key={item.id}>
                   <button
                     type="button"
                     onClick={() => onNavigate(item.id)}
-                    className="hover:text-[#FFF0D6] transition-colors cursor-pointer py-1 text-left inline-flex items-baseline gap-2"
+                    className="hover:text-[#FFF0D6] transition-colors cursor-pointer py-1 text-left"
                   >
-                    <span className="type-meta text-[#E8C98D]/75 w-10 shrink-0">
-                      {item.roman}
-                    </span>
-                    <span>{item.shortLabel}</span>
+                    {item.shortLabel}
                   </button>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Venue, Contact & Official Links */}
+          {/* Official Contact & Venue */}
           <div className="lg:col-span-4 space-y-3">
             <p className="type-meta text-[#E8C98D]">
               Contact
@@ -111,11 +100,16 @@ export function FooterSection({ festival, onNavigate }: FooterSectionProps) {
               </a>
             </p>
             <p className="font-body text-xs sm:text-sm text-[#D8C5A5]/85 leading-relaxed">
-              National Institute of Technology Agartala
-              <br />
-              Jirania, Agartala, Tripura — 799046, India
+              NIT Agartala · Jirania, Tripura 799046
             </p>
-            <div className="flex flex-wrap gap-x-5 gap-y-1 pt-2 type-meta">
+          </div>
+
+          {/* Verified Official Links */}
+          <div className="lg:col-span-4 space-y-3">
+            <p className="type-meta text-[#E8C98D]">
+              Official
+            </p>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 type-meta">
               <MokshaLinkButton
                 href={festival.links.instagram}
                 target="_blank"

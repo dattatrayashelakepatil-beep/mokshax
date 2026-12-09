@@ -8,12 +8,11 @@ export interface ChapterIndexItem {
 }
 
 export const CHAPTER_INDEX_ITEMS: ChapterIndexItem[] = [
-  { id: 'hero', roman: 'I', shortLabel: 'Rise', fullLabel: 'The Phoenix Rises' },
-  { id: 'universe', roman: 'II', shortLabel: 'Decade', fullLabel: 'Moksha X · The Decade' },
-  { id: 'arenas', roman: 'III', shortLabel: 'Arenas', fullLabel: 'Cultural Arenas' },
-  { id: 'guests', roman: 'IV', shortLabel: 'Legacy', fullLabel: 'Guests & Stage Legacy' },
-  { id: 'partners', roman: 'V', shortLabel: 'Sponsors', fullLabel: 'Festival Sponsors' },
-  { id: 'rebirth', roman: 'VI', shortLabel: 'Rebirth', fullLabel: 'Phoenix Rebirth' },
-  { id: 'chairman', roman: 'VII', shortLabel: 'Address', fullLabel: "Chairman's Message" },
-  { id: 'excited', roman: 'VIII', shortLabel: 'Join', fullLabel: 'Moksha X Is Calling' },
+  { id: 'hero', roman: 'I', shortLabel: 'Home', fullLabel: 'Moksha X' },
+  { id: 'universe', roman: 'II', shortLabel: 'Decade', fullLabel: 'The Tenth Edition' },
+  { id: 'arenas', roman: 'III', shortLabel: 'Arenas', fullLabel: 'Arenas' },
+  { id: 'guests', roman: 'IV', shortLabel: 'Artists', fullLabel: 'Artists & Archive' },
+  { id: 'chairman', roman: 'V', shortLabel: 'Visit', fullLabel: 'Plan Your Visit' },
+  { id: 'rebirth', roman: 'VI', shortLabel: 'Phoenix', fullLabel: 'The Phoenix Returns' },
+  { id: 'excited', roman: 'VII', shortLabel: 'Passes', fullLabel: 'Passes & Entry' },
 ]

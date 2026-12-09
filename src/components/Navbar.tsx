@@ -2,7 +2,6 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { ArrowUpRight, Menu, X } from 'lucide-react'
 import type { FestivalConfigData } from '../config/festivalData'
 import type { SceneId } from '../engine/types'
-import { CHAPTER_INDEX_ITEMS } from '../config/chapters'
 import { soundEngine } from '../engine/SoundEngine'
 import { MokshaButton } from './ui/MokshaButton'
 
@@ -15,10 +14,16 @@ interface NavbarProps {
 }
 
 const DESKTOP_QUICK_LINKS: { id: SceneId; label: string }[] = [
-  { id: 'universe', label: 'Decade' },
   { id: 'arenas', label: 'Arenas' },
-  { id: 'guests', label: 'Guests' },
-  { id: 'partners', label: 'Sponsors' },
+  { id: 'guests', label: 'Artists' },
+  { id: 'chairman', label: 'Visit' },
+]
+
+const MOBILE_MENU_LINKS: { id: SceneId; label: string }[] = [
+  { id: 'arenas', label: 'Arenas' },
+  { id: 'guests', label: 'Artists' },
+  { id: 'chairman', label: 'Visit' },
+  { id: 'universe', label: 'Decade' },
 ]
 
 const ROLLING_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
@@ -119,6 +124,7 @@ export function Navbar({
   activeScene,
   onNavigate,
   onMenuOpenChange,
+  onRegisterClick,
 }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -205,8 +211,22 @@ export function Navbar({
             })}
           </nav>
 
-          {/* Right: Compact Icon-Only Sound Control (+ Mobile Index Trigger) */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right: Passes CTA + Compact Icon-Only Sound Control (+ Mobile Menu Trigger) */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            {onRegisterClick && (
+              <MokshaButton
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  soundEngine.playUiCue('cta')
+                  onRegisterClick()
+                }}
+                className="uppercase tracking-[0.12em] text-[11px] sm:text-xs px-3.5 sm:px-4 min-h-[44px] sm:min-h-[40px]"
+              >
+                Passes
+              </MokshaButton>
+            )}
+
             <button
               type="button"
               onClick={() => void soundEngine.toggle()}
@@ -279,12 +299,9 @@ export function Navbar({
             </MokshaButton>
           </div>
 
-          <nav className="relative z-10 max-w-6xl mx-auto w-full my-auto py-8">
-            <p className="type-meta text-[#E8C98D] mb-6">
-              Index
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-1">
-              {CHAPTER_INDEX_ITEMS.map((item) => {
+          <nav className="relative z-10 max-w-2xl mx-auto w-full my-auto py-8">
+            <div className="divide-y divide-[#A98743]/22 border-y border-[#A98743]/22">
+              {MOBILE_MENU_LINKS.map((item) => {
                 const isActive = activeScene === item.id
                 return (
                   <button
@@ -292,36 +309,36 @@ export function Navbar({
                     type="button"
                     onClick={() => handleLink(item.id)}
                     aria-current={isActive ? 'location' : undefined}
-                    className={`group flex items-center justify-between gap-4 py-3.5 text-left border-b transition-colors cursor-pointer min-h-[54px] ${
-                      isActive
-                        ? 'border-[#E8C98D]'
-                        : 'border-[#A98743]/28 hover:border-[#E8C98D]/70'
-                    }`}
+                    className="group w-full flex items-center justify-between gap-4 py-5 text-left transition-colors cursor-pointer min-h-[56px]"
                   >
-                    <span className="flex items-baseline gap-4 min-w-0">
-                      <span className="type-meta text-[#E8C98D] w-8 shrink-0">
-                        {item.roman}
-                      </span>
-                      <span
-                        className={`type-subheading transition-all duration-200 truncate ${
-                          isActive
-                            ? 'text-[#E8C98D]'
-                            : 'text-[#FFF0D6] group-hover:text-[#E8C98D] group-hover:translate-x-1.5'
-                        }`}
-                      >
-                        {item.fullLabel}
-                      </span>
-                    </span>
-                    <ArrowUpRight
-                      className={`w-4 h-4 shrink-0 transition-all duration-200 ${
+                    <span
+                      className={`type-subheading transition-colors duration-150 ${
                         isActive
-                          ? 'text-[#E8C98D] opacity-100'
-                          : 'text-[#E8C98D] opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0'
+                          ? 'text-[#E8C98D]'
+                          : 'text-[#FFF0D6] group-hover:text-[#E8C98D]'
                       }`}
-                    />
+                    >
+                      {item.label}
+                    </span>
+                    <ArrowUpRight className="w-4 h-4 shrink-0 text-[#E8C98D]/80" aria-hidden="true" />
                   </button>
                 )
               })}
+              {onRegisterClick && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onMenuOpenChange?.(false)
+                    setMenuOpen(false)
+                    soundEngine.playUiCue('cta')
+                    onRegisterClick()
+                  }}
+                  className="group w-full flex items-center justify-between gap-4 py-5 text-left transition-colors cursor-pointer min-h-[56px]"
+                >
+                  <span className="type-subheading text-[#FFC15A]">Passes</span>
+                  <ArrowUpRight className="w-4 h-4 shrink-0 text-[#FFC15A]" aria-hidden="true" />
+                </button>
+              )}
             </div>
           </nav>
 

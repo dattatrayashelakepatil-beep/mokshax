@@ -18,25 +18,17 @@ export function CulturalArenasSection({ onRegisterClick }: CulturalArenasSection
       data-scene="arenas"
       className="relative section-shell"
     >
-      <div className="container-editorial xl:pr-14">
+      <div className="container-editorial">
         {/* Asymmetric Two-Column Festival Programme Composition (no SaaS grids) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
           {/* Left Sticky Stage Dossier */}
           <div className="lg:col-span-5 lg:sticky lg:top-28 space-y-8" data-reveal="up">
-            <div>
-              <p className="type-meta text-[#E8C98D] mb-4">Programme</p>
-              <h2 className="type-section text-[#FFF0D6] text-balance">
-                Six <span className="text-gold">stages.</span>
-              </h2>
-            </div>
+            <h2 className="type-section text-[#FFF0D6] text-balance">
+              Six <span className="text-gold">stages.</span>
+            </h2>
 
             {/* Active Arena Editorial Dossier — desktop only; mobile uses the accordion as the single source */}
             <div className="hidden lg:block pt-6 border-t border-[#A98743]/25 space-y-4">
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="type-meta text-[#E8C98D]">{activeArena.tag}</span>
-                <span className="type-meta text-[#D8C5A5]">Schedule TBA</span>
-              </div>
-
               <h3 className="font-display text-2xl sm:text-3xl font-medium text-[#FFF0D6] leading-tight">
                 {activeArena.title}
               </h3>
@@ -45,16 +37,9 @@ export function CulturalArenasSection({ onRegisterClick }: CulturalArenasSection
                 {activeArena.summary}
               </p>
 
-              <dl className="grid grid-cols-2 gap-4 pt-3 border-t border-[#FFF0D6]/[0.06]">
-                <div>
-                  <dt className="type-meta text-[#D8C5A5]/70">Setting</dt>
-                  <dd className="mt-1 font-body text-sm text-[#FFF0D6]">{activeArena.venue}</dd>
-                </div>
-                <div>
-                  <dt className="type-meta text-[#D8C5A5]/70">Format</dt>
-                  <dd className="mt-1 font-body text-sm text-[#FFF0D6]">{activeArena.format}</dd>
-                </div>
-              </dl>
+              <p className="type-meta text-[#E8C98D] pt-1">
+                {activeArena.venue} · {activeArena.format}
+              </p>
 
               {onRegisterClick && (
                 <div className="pt-2">
@@ -65,7 +50,7 @@ export function CulturalArenasSection({ onRegisterClick }: CulturalArenasSection
                       soundEngine.playUiCue('cta')
                       onRegisterClick()
                     }}
-                    className="whitespace-nowrap"
+                    className="whitespace-nowrap uppercase"
                   >
                     <span>Passes</span>
                     <ArrowUpRight className="w-3.5 h-3.5 text-[#E8C98D]" />

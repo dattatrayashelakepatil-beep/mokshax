@@ -50,8 +50,6 @@ export function ExcitedCtaSection({
       <div className="h-[34svh] sm:h-[38svh] lg:h-[40svh] shrink-0" />
 
       <div className="relative z-10 container-editorial max-w-4xl text-center flex flex-col items-center">
-        <p className="type-meta text-[#E8C98D] mb-4">Tenth Edition</p>
-
         <h2 className="type-major text-[#FFF0D6] text-balance">
           Moksha X <span className="text-gold">is calling.</span>
         </h2>
@@ -98,76 +96,6 @@ export function ExcitedCtaSection({
             <span>Arenas</span>
             <ArrowUpRight className="w-4 h-4 text-[#FFC15A] shrink-0" />
           </MokshaButton>
-        </div>
-
-        {/* Honest Festival Participation & Logistics Strip */}
-        <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 w-full max-w-2xl py-5 text-left sm:text-center">
-          <div className="space-y-1">
-            <p className="type-meta text-[#E8C98D]">
-              Edition
-            </p>
-            <p className="font-body text-sm font-semibold text-[#FFF0D6]">
-              {festival.edition.subtitle}
-            </p>
-          </div>
-          <div className="space-y-1">
-            <p className="type-meta text-[#E8C98D]">
-              Schedule
-            </p>
-            <p className="font-body text-sm font-semibold text-[#FFF0D6]">
-              {festival.dates.isConfirmed
-                ? `${festival.dates.dayDisplay} ${festival.dates.monthDisplay} ${festival.dates.yearTarget}`
-                : 'Dates & Lineup TBA'}
-            </p>
-          </div>
-          <div className="space-y-1">
-            <p className="type-meta text-[#E8C98D]">
-              Venue
-            </p>
-            <p className="font-body text-sm font-semibold text-[#FFF0D6]">
-              NIT Agartala, Jirania
-            </p>
-          </div>
-        </div>
-
-        {/* Official Channels */}
-        <div className="mt-6 w-full max-w-md flex flex-wrap items-center justify-center gap-x-6 gap-y-2 type-meta">
-          <MokshaLinkButton
-            href={festival.links.instagram}
-            target="_blank"
-            rel="noreferrer"
-            variant="text"
-            size="sm"
-          >
-            Instagram
-          </MokshaLinkButton>
-          <MokshaLinkButton
-            href={festival.links.youtube}
-            target="_blank"
-            rel="noreferrer"
-            variant="text"
-            size="sm"
-          >
-            YouTube
-          </MokshaLinkButton>
-          <MokshaLinkButton
-            href={festival.links.facebook}
-            target="_blank"
-            rel="noreferrer"
-            variant="text"
-            size="sm"
-          >
-            Facebook
-          </MokshaLinkButton>
-          <MokshaLinkButton
-            href={festival.links.officialWebsite}
-            target="_blank"
-            rel="noreferrer"
-            variant="text"
-            size="sm"
-          >
-            nita.ac.in
-          </MokshaLinkButton>
         </div>
       </div>
 
