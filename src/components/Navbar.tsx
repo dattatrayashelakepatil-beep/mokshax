@@ -4,7 +4,7 @@ import type { FestivalConfigData } from '../config/festivalData'
 import type { SceneId } from '../engine/types'
 import { CHAPTER_INDEX_ITEMS } from '../config/chapters'
 import { soundEngine } from '../engine/SoundEngine'
-import { MokshaButton, MokshaLinkButton } from './ui/MokshaButton'
+import { MokshaButton } from './ui/MokshaButton'
 
 interface NavbarProps {
   festival: FestivalConfigData
@@ -119,17 +119,14 @@ export function Navbar({
   activeScene,
   onNavigate,
   onMenuOpenChange,
-  onRegisterClick,
 }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [soundEnabled, setSoundEnabled] = useState(() => soundEngine.isEnabled())
-  const [volume, setVolume] = useState(() => soundEngine.getVolume())
 
   useEffect(() => {
     return soundEngine.subscribe(() => {
       setSoundEnabled(soundEngine.isEnabled())
-      setVolume(soundEngine.getVolume())
     })
   }, [])
 
@@ -161,15 +158,15 @@ export function Navbar({
 
   return (
     <>
-      <header
-        className={`fixed inset-x-0 top-0 z-40 safe-top transition-colors duration-300 ${
-          scrolled
-            ? 'bg-[#080604] border-b border-[#FFF0D6]/[0.08] py-2.5 sm:py-3'
-            : 'bg-[#080604]/55 py-3.5 sm:py-5'
-        }`}
-      >
-        <div className="container-editorial px-3.5 sm:px-8 lg:px-14 flex items-center justify-between gap-2 sm:gap-8">
-          {/* Left: 3-Font Rolling Brand Wordmark */}
+      <header className="fixed inset-x-0 top-0 z-40 safe-top pointer-events-none px-3 sm:px-6 flex justify-center">
+        <div
+          className={`pointer-events-auto mt-3 sm:mt-5 w-full lg:w-[75vw] max-w-[1100px] min-h-[52px] sm:min-h-[56px] rounded-[14px] px-3.5 sm:px-6 flex items-center justify-between gap-3 sm:gap-6 border transition-all duration-300 backdrop-blur-[8px] ${
+            scrolled
+              ? 'bg-[#080604]/88 border-[#E8C98D]/36 shadow-[inset_0_1px_0_rgba(255,240,214,0.1),0_12px_30px_rgba(0,0,0,0.56)]'
+              : 'bg-[#0a0705]/72 border-[#E8C98D]/24 shadow-[inset_0_1px_0_rgba(255,240,214,0.08),0_10px_26px_rgba(0,0,0,0.46)]'
+          }`}
+        >
+          {/* Left: MOKSHA X Wordmark */}
           <button
             type="button"
             onClick={() => handleLink('hero')}
@@ -179,10 +176,10 @@ export function Navbar({
             <RollingBrandLogo roman={festival.edition.roman} />
           </button>
 
-          {/* Center: Single-Line Desktop Navigation (Manrope) */}
+          {/* Center: Single-Line Desktop Navigation */}
           <nav
             aria-label="Primary chapters"
-            className="hidden lg:flex items-center gap-7 text-sm font-medium tracking-[0.02em]"
+            className="hidden lg:flex items-center justify-center gap-8 text-xs font-medium uppercase tracking-[0.14em]"
           >
             {DESKTOP_QUICK_LINKS.map((item) => {
               const isActive = activeScene === item.id
@@ -193,7 +190,7 @@ export function Navbar({
                   onClick={() => handleLink(item.id)}
                   aria-current={isActive ? 'location' : undefined}
                   className={`whitespace-nowrap shrink-0 py-2 transition-colors duration-150 cursor-pointer relative ${
-                    isActive ? 'text-[#FFF0D6] font-semibold' : 'text-[#D8C5A5] hover:text-[#FFF0D6]'
+                    isActive ? 'text-[#FFF0D6] font-semibold' : 'text-[#D8C5A5]/90 hover:text-[#FFF0D6]'
                   }`}
                 >
                   {item.label}
@@ -208,87 +205,49 @@ export function Navbar({
             })}
           </nav>
 
-          {/* Right: Single Sound Control (Sound ON/OFF + Master Volume) + Register CTA + Index Trigger */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            <div
-              className={`moksha-control-shell h-12 ${soundEnabled ? 'gap-2 px-3' : 'w-12'}`}
+          {/* Right: Compact Icon-Only Sound Control (+ Mobile Index Trigger) */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void soundEngine.toggle()}
+              aria-pressed={soundEnabled}
+              aria-label={soundEnabled ? 'Sound On — click to mute' : 'Sound Off — click to enable sound'}
               data-nav-audio-control="true"
               data-sound-state={soundEnabled ? 'on' : 'off'}
+              className={`moksha-btn-icon h-11 w-11 min-h-[44px] min-w-[44px] rounded-[10px] border transition-colors ${
+                soundEnabled
+                  ? 'border-[#E8C98D]/45 bg-[#1b120b] text-[#E8C98D]'
+                  : 'border-[#E8C98D]/22 bg-[#120c08]/90 text-[#D8C5A5]'
+              }`}
             >
-              <button
-                type="button"
-                onClick={() => void soundEngine.toggle()}
-                aria-pressed={soundEnabled}
-                aria-label={soundEnabled ? 'Sound On — click to mute' : 'Sound Off — click to enable sound'}
-                className="inline-flex h-full items-center justify-center text-[#EFE2CC] hover:text-[#E8C98D] transition-colors shrink-0 cursor-pointer border-0 bg-transparent"
-              >
-                <span className="flex h-3.5 w-4 items-end justify-center gap-[2px]" aria-hidden="true">
-                  <span
-                    className={`w-[2px] rounded-full transition-all duration-300 ${
-                      soundEnabled ? 'audio-bar-1 bg-[#E8C98D] h-full' : 'bg-[#D8C5A5]/55 h-[5px]'
-                    }`}
-                  />
-                  <span
-                    className={`w-[2px] rounded-full transition-all duration-300 ${
-                      soundEnabled ? 'audio-bar-2 bg-[#FFF0D6] h-full' : 'bg-[#D8C5A5]/55 h-[8px]'
-                    }`}
-                  />
-                  <span
-                    className={`w-[2px] rounded-full transition-all duration-300 ${
-                      soundEnabled ? 'audio-bar-3 bg-[#E8C98D] h-full' : 'bg-[#D8C5A5]/55 h-[5px]'
-                    }`}
-                  />
-                </span>
-              </button>
-
-              {soundEnabled && (
-                <input
-                  type="range"
-                  min={0.05}
-                  max={1}
-                  step={0.05}
-                  value={volume}
-                  onChange={(e) => soundEngine.setVolume(Number(e.target.value))}
-                  aria-label="Master volume"
-                  className="h-1 w-12 sm:w-14 cursor-pointer appearance-none rounded-full bg-[#A98743]/35 accent-[#D4AC61]"
+              <span className="flex h-3.5 w-4 items-end justify-center gap-[2px]" aria-hidden="true">
+                <span
+                  className={`w-[2px] rounded-full transition-all duration-300 ${
+                    soundEnabled ? 'audio-bar-1 bg-[#E8C98D] h-full' : 'bg-[#D8C5A5]/60 h-[5px]'
+                  }`}
                 />
-              )}
-            </div>
-
-            {festival.links.registerUrl.startsWith('#') && onRegisterClick ? (
-              <MokshaButton
-                variant="primary"
-                size="sm"
-                onClick={onRegisterClick}
-                className="hidden min-[380px]:inline-flex px-2.5 sm:px-3.5 whitespace-nowrap shrink-0"
-              >
-                <span>Register</span>
-                <ArrowUpRight className="w-3 h-3 shrink-0" />
-              </MokshaButton>
-            ) : (
-              <MokshaLinkButton
-                href={festival.links.registerUrl}
-                target="_blank"
-                rel="noreferrer"
-                variant="primary"
-                size="sm"
-                className="hidden min-[380px]:inline-flex px-2.5 sm:px-3.5 whitespace-nowrap shrink-0"
-              >
-                <span>Register</span>
-                <ArrowUpRight className="w-3 h-3 shrink-0" />
-              </MokshaLinkButton>
-            )}
+                <span
+                  className={`w-[2px] rounded-full transition-all duration-300 ${
+                    soundEnabled ? 'audio-bar-2 bg-[#FFF0D6] h-full' : 'bg-[#D8C5A5]/60 h-[8px]'
+                  }`}
+                />
+                <span
+                  className={`w-[2px] rounded-full transition-all duration-300 ${
+                    soundEnabled ? 'audio-bar-3 bg-[#E8C98D] h-full' : 'bg-[#D8C5A5]/60 h-[5px]'
+                  }`}
+                />
+              </span>
+            </button>
 
             <MokshaButton
-              variant="secondary"
+              variant="icon"
               size="sm"
               onClick={() => setMenuOpen(true)}
-              className="w-12 sm:w-auto px-0 sm:px-3 shrink-0 whitespace-nowrap"
+              className="lg:hidden h-11 w-11 min-h-[44px] min-w-[44px] rounded-[10px]"
               aria-label="Open full chapter index"
               aria-expanded={menuOpen}
             >
-              <Menu className="w-3.5 h-3.5 shrink-0 text-[#E8C98D]" />
-              <span className="hidden sm:inline">Index</span>
+              <Menu className="w-4 h-4 shrink-0 text-[#E8C98D]" aria-hidden="true" />
             </MokshaButton>
           </div>
         </div>
