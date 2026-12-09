@@ -1,58 +1,56 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ArrowUpRight, ChevronDown } from 'lucide-react'
 import type { FestivalConfigData } from '../config/festivalData'
 
 interface ChairmanMessageSectionProps {
   festival: FestivalConfigData
 }
 
-interface VisitItem {
+type VisitTab = 'getting-here' | 'campus-stay' | 'faq'
+
+interface FaqItem {
   id: string
-  title: string
-  body: string
+  question: string
+  answer: string
 }
 
 export function ChairmanMessageSection({ festival }: ChairmanMessageSectionProps) {
-  const [openId, setOpenId] = useState<string | null>('venue')
+  const [activeTab, setActiveTab] = useState<VisitTab>('getting-here')
+  const [openFaqId, setOpenFaqId] = useState<string | null>('when-where')
   const { chairman } = festival
 
   const scheduleText = festival.dates.isConfirmed
-    ? `${festival.dates.dayDisplay} ${festival.dates.monthDisplay} ${festival.dates.yearTarget} · Stage timings will be published ahead of the festival.`
-    : festival.dates.note
+    ? `${festival.dates.dayDisplay} ${festival.dates.monthDisplay} ${festival.dates.yearTarget} at NIT Agartala, Jirania.`
+    : 'Official dates and stage timings will be announced by Gymkhana & Board of Cultural Committee, NIT Agartala.'
 
-  const visitItems: VisitItem[] = [
+  const faqItems: FaqItem[] = [
     {
-      id: 'venue',
-      title: 'Venue & Directions',
-      body: 'National Institute of Technology Agartala, Jirania, Tripura — 799046. Located roughly 20 km east of Agartala city and Maharaja Bir Bikram (MBB) Airport via NH-8.',
+      id: 'when-where',
+      question: 'When and where is MOKSHA X held?',
+      answer: `${scheduleText} Venue: National Institute of Technology Agartala, Jirania, Tripura — 799046.`,
     },
     {
-      id: 'schedule',
-      title: 'Schedule',
-      body: scheduleText,
+      id: 'passes',
+      question: 'How do I get passes or register for events?',
+      answer: festival.links.registerUrl.startsWith('#')
+        ? 'Passes and event registrations will open soon via official MOKSHA X channels.'
+        : 'Passes and registrations are available through the official portal.',
     },
     {
-      id: 'entry',
-      title: 'Entry & Passes',
-      body: festival.links.registerUrl.startsWith('#')
-        ? 'Passes and registration details will open soon on official MOKSHA X channels.'
-        : 'Passes are open through the official registration portal.',
-    },
-    {
-      id: 'guidelines',
-      title: 'Visitor Instructions',
-      body: 'Carry a valid institute or government photo ID for campus entry. Follow Board of Cultural Committee and campus security guidelines at all venues.',
+      id: 'entry-id',
+      question: 'What is required for campus entry?',
+      answer: 'Carry a valid institute or government photo ID and follow Board of Cultural Committee and campus security guidelines.',
     },
     {
       id: 'chairman-note',
-      title: 'From the Chairman',
-      body: `${chairman.draftMessage.join(' ')} — ${chairman.signatureText}`,
+      question: 'Message from the Chairman, BCC',
+      answer: `${chairman.draftMessage.join(' ')} — ${chairman.signatureText}`,
     },
   ]
 
   return (
     <section
-      id="chairman"
+      id="visit"
       data-scene="chairman"
       className="relative section-shell scroll-mt-20"
     >
@@ -68,69 +66,160 @@ export function ChairmanMessageSection({ festival }: ChairmanMessageSectionProps
             }}
           />
 
-          <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
-            {/* Left: Heading + Essential Venue & Contact */}
-            <div className="lg:col-span-5 lg:sticky lg:top-28 space-y-6" data-reveal="up">
-              <h2 className="type-section text-[#FFF0D6] text-balance">
-                Plan your <span className="text-gold">visit.</span>
-              </h2>
+          <div className="relative space-y-10">
+            {/* Header + 3 Primary Tabs */}
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b border-white/[0.09]">
+              <div className="space-y-2">
+                <h2 className="type-section text-[#FFF0D6] text-balance">
+                  Plan your <span className="text-gold">visit.</span>
+                </h2>
+                <p className="font-body text-sm text-[#D8C5A5]">
+                  NIT Agartala · Barjala, Jirania, Tripura — 799046
+                </p>
+              </div>
 
-              <div className="space-y-3 pt-2">
-                <p className="font-body text-sm text-[#D8C5A5] leading-relaxed">
-                  NIT Agartala, Jirania, Tripura — 799046
-                </p>
-                <p className="font-body text-sm">
-                  <a
-                    href={`mailto:${festival.links.contactEmail}`}
-                    className="text-[#E8C98D] hover:text-[#FFF0D6] hover:underline transition-colors"
-                  >
-                    {festival.links.contactEmail}
-                  </a>
-                </p>
+              <div role="tablist" aria-label="Plan your visit sections" className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { id: 'getting-here', label: 'Getting Here' },
+                    { id: 'campus-stay', label: 'Campus & Stay' },
+                    { id: 'faq', label: 'Essential FAQ' },
+                  ] as const
+                ).map((tab) => {
+                  const selected = activeTab === tab.id
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`min-h-[44px] px-4 rounded-md type-meta transition-colors cursor-pointer border ${
+                        selected
+                          ? 'bg-[#E85D1A]/18 border-[#E85D1A] text-[#FFF0D6]'
+                          : 'border-white/[0.09] text-[#D8C5A5] hover:text-[#FFF0D6]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  )
+                })}
               </div>
             </div>
 
-            {/* Right: Compact Expandable Practical Visitor Information */}
-            <div className="lg:col-span-7 border-t border-[#A98743]/22" data-reveal="up">
-              {visitItems.map((item) => {
-                const isOpen = openId === item.id
-                return (
-                  <div
-                    key={item.id}
-                    className="border-b border-[#A98743]/22"
+            {/* Tab 1: Getting Here */}
+            {activeTab === 'getting-here' && (
+              <div role="tabpanel" className="grid grid-cols-1 md:grid-cols-3 gap-8 py-2">
+                <div className="space-y-2">
+                  <p className="type-meta text-[#E6A93C]">Campus</p>
+                  <p className="font-display text-xl text-[#FFF0D6]">NIT Agartala</p>
+                  <p className="font-body text-sm text-[#D8C5A5] leading-relaxed">
+                    Barjala, Jirania, West Tripura — 799046, India.
+                  </p>
+                  <a
+                    href="https://maps.google.com/?q=NIT+Agartala,+Jirania,+Tripura"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 pt-1 type-meta text-[#E8C98D] hover:text-[#FFF0D6]"
                   >
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() => setOpenId(isOpen ? null : item.id)}
-                      className="w-full flex items-center justify-between gap-4 py-5 px-2 text-left cursor-pointer min-h-[56px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C98D] focus-visible:ring-inset"
-                    >
-                      <span
-                        className={`font-display text-lg sm:text-xl font-medium transition-colors ${
-                          isOpen ? 'text-[#E8C98D]' : 'text-[#FFF0D6] hover:text-[#E8C98D]'
-                        }`}
-                      >
-                        {item.title}
-                      </span>
-                      <ChevronDown
-                        aria-hidden="true"
-                        className={`w-4 h-4 shrink-0 text-[#E8C98D] transition-transform duration-200 ${
-                          isOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
+                    <span>Open Directions</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                </div>
 
-                    {isOpen && (
-                      <div className="px-2 pb-5">
-                        <p className="type-body text-[#D8C5A5] max-w-[54ch] leading-relaxed">
-                          {item.body}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
+                <div className="space-y-2">
+                  <p className="type-meta text-[#E6A93C]">Air &amp; Rail</p>
+                  <p className="font-display text-xl text-[#FFF0D6]">Agartala Gateways</p>
+                  <p className="font-body text-sm text-[#D8C5A5] leading-relaxed">
+                    Connected via Maharaja Bir Bikram (MBB) Airport, Agartala and Agartala / Jirania Railway Stations.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="type-meta text-[#E6A93C]">Road &amp; Contact</p>
+                  <p className="font-display text-xl text-[#FFF0D6]">NH-8 · Jirania</p>
+                  <p className="font-body text-sm text-[#D8C5A5] leading-relaxed">
+                    Accessible via National Highway 8 towards Jirania.
+                  </p>
+                  <a
+                    href={`mailto:${festival.links.contactEmail}`}
+                    className="inline-block pt-1 type-meta text-[#E8C98D] hover:text-[#FFF0D6]"
+                  >
+                    {festival.links.contactEmail}
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {/* Tab 2: Campus & Stay */}
+            {activeTab === 'campus-stay' && (
+              <div role="tabpanel" className="grid grid-cols-1 md:grid-cols-3 gap-8 py-2">
+                <div className="space-y-2">
+                  <p className="type-meta text-[#E6A93C]">Outstation Visitors</p>
+                  <p className="font-display text-xl text-[#FFF0D6]">Official Notice</p>
+                  <p className="font-body text-sm text-[#D8C5A5] leading-relaxed">
+                    Outstation registration and campus hospitality protocols will be published by Gymkhana &amp; BCC, NIT Agartala.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="type-meta text-[#E6A93C]">Accommodation</p>
+                  <p className="font-display text-xl text-[#FFF0D6]">Details TBA</p>
+                  <p className="font-body text-sm text-[#D8C5A5] leading-relaxed">
+                    Confirmed hostel or guest accommodation arrangements will be shared once festival registration opens.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="type-meta text-[#E6A93C]">Check-In &amp; Campus</p>
+                  <p className="font-display text-xl text-[#FFF0D6]">ID Verification</p>
+                  <p className="font-body text-sm text-[#D8C5A5] leading-relaxed">
+                    All visitors must present a valid institute or government photo ID at campus entry gates.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Tab 3: Essential FAQ */}
+            {activeTab === 'faq' && (
+              <div role="tabpanel" className="divide-y divide-white/[0.09] border-y border-white/[0.09]">
+                {faqItems.map((item) => {
+                  const isOpen = openFaqId === item.id
+                  return (
+                    <div key={item.id}>
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpenFaqId(isOpen ? null : item.id)}
+                        className="w-full flex items-center justify-between gap-4 py-5 px-1 text-left cursor-pointer min-h-[56px]"
+                      >
+                        <span
+                          className={`font-display text-lg sm:text-xl font-medium transition-colors ${
+                            isOpen ? 'text-[#E8C98D]' : 'text-[#FFF0D6]'
+                          }`}
+                        >
+                          {item.question}
+                        </span>
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={`w-4 h-4 shrink-0 text-[#E8C98D] transition-transform duration-200 ${
+                            isOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {isOpen && (
+                        <div className="px-1 pb-5">
+                          <p className="font-body text-sm sm:text-base text-[#D8C5A5] max-w-[60ch] leading-relaxed">
+                            {item.answer}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>

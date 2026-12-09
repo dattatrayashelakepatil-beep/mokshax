@@ -29,7 +29,6 @@ import {
   type UniverseManifestoHandle,
 } from './components/UniverseManifestoSection'
 import { CulturalArenasSection } from './components/CulturalArenasSection'
-import { GuestsShowcaseSection } from './components/GuestsShowcaseSection'
 import { PartnersTickerSection } from './components/PartnersTickerSection'
 import {
   PhoenixRebirthSection,
@@ -37,8 +36,12 @@ import {
 } from './components/PhoenixRebirthSection'
 import { ChairmanMessageSection } from './components/ChairmanMessageSection'
 import { ExcitedCtaSection } from './components/ExcitedCtaSection'
-import { RegistrationModal } from './components/RegistrationModal'
 import { FooterSection } from './components/FooterSection'
+import { RegistrationModal } from './components/RegistrationModal'
+import { ScheduleSection } from './components/ScheduleSection'
+import { LegacyTimelineSection } from './components/LegacyTimelineSection'
+import { MyPlanDrawer } from './components/MyPlanDrawer'
+import { useMyPlan } from './config/myPlan'
 import { AudioControl } from './components/AudioControl'
 import { CinematicLoader } from './components/CinematicLoader'
 import { SectionDivider } from './components/ui/SectionPrimitives'
@@ -99,6 +102,7 @@ export function App() {
   const [assetConfig, setAssetConfig] = useState<PhoenixAssetConfig>(DEFAULT_PHOENIX_CONFIG)
   const [festival, setFestival] = useState<FestivalConfigData>(DEFAULT_FESTIVAL_DATA)
   const [activeScene, setActiveScene] = useState<SceneId>('hero')
+  const [activeSection, setActiveSection] = useState<string>('hero')
   const [reloadNonce, setReloadNonce] = useState(0)
   const [fontsReady, setFontsReady] = useState(
     () => typeof document === 'undefined' || !document.fonts?.ready
@@ -138,8 +142,10 @@ export function App() {
   const rebirthRef = useRef<PhoenixRebirthHandle | null>(null)
   const [overlayOpen, setOverlayOpen] = useState(false)
   const [registerOpen, setRegisterOpen] = useState(false)
+  const [planOpen, setPlanOpen] = useState(false)
   const [relaunchHidden, setRelaunchHidden] = useState(false)
   const overlayStateRef = useRef({ nav: false, modal: false })
+  const myPlan = useMyPlan()
 
   // Non-blocking runtime config hydration + real typography readiness tracking
   useEffect(() => {
@@ -334,7 +340,7 @@ export function App() {
       return undefined
     }
 
-    const targets = ['arenas', 'guests', 'chairman', 'excited']
+    const targets = ['arenas', 'schedule', 'legacy', 'visit', 'excited']
       .map((id) => document.getElementById(id))
       .filter((el): el is HTMLElement => Boolean(el))
 
@@ -454,12 +460,14 @@ export function App() {
             engineRef.current?.setScene(sceneName)
             startTransition(() => {
               setActiveScene((prev) => (prev === sceneName ? prev : sceneName))
+              if (el.id) setActiveSection(el.id)
             })
           },
           onEnterBack: () => {
             engineRef.current?.setScene(sceneName)
             startTransition(() => {
               setActiveScene((prev) => (prev === sceneName ? prev : sceneName))
+              if (el.id) setActiveSection(el.id)
             })
           },
         })
@@ -642,7 +650,7 @@ export function App() {
 
     markProgrammaticScroll(1400)
     soundEngine.playUiCue('chapter')
-    setActiveScene(id as SceneId)
+    setActiveSection(id)
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (lenisRef.current && !prefersReducedMotion) {
@@ -751,15 +759,17 @@ export function App() {
         />
       )}
 
-      {/* Fixed Editorial Navigation Chrome & Chapter Rail (mounted strictly when website is active so only one Sound control exists) */}
+      {/* Fixed Global Sticky Navigation (mounted strictly when website is active so only one Sound control exists) */}
       {!ashesIntroActive && (
         <div ref={navChromeRef} className="transition-opacity duration-300">
           <Navbar
             festival={festival}
-            activeScene={activeScene}
+            activeSection={activeSection}
+            planCount={myPlan.count}
             onNavigate={scrollToSection}
             onMenuOpenChange={handleNavMenuChange}
             onRegisterClick={handleRegisterOpen}
+            onOpenPlan={() => setPlanOpen(true)}
           />
         </div>
       )}
@@ -797,7 +807,7 @@ export function App() {
 
         <HeroSection
           festival={festival}
-          onExploreClick={() => scrollToSection('universe')}
+          onExploreClick={() => scrollToSection('arenas')}
           onRegisterClick={handleRegisterOpen}
         />
 
@@ -825,11 +835,27 @@ export function App() {
           <SectionDivider subtle />
         </div>
 
-        <CulturalArenasSection onRegisterClick={handleRegisterOpen} />
+        <CulturalArenasSection
+          onRegisterClick={handleRegisterOpen}
+          isSaved={myPlan.isSaved}
+          onTogglePlan={myPlan.toggleItem}
+        />
 
         <SectionDivider subtle />
 
-        <GuestsShowcaseSection onModalOpenChange={handleModalChange} />
+        <ScheduleSection
+          festival={festival}
+          isSaved={myPlan.isSaved}
+          onTogglePlan={myPlan.toggleItem}
+        />
+
+        <SectionDivider subtle />
+
+        <LegacyTimelineSection />
+
+        <SectionDivider subtle />
+
+        <ChairmanMessageSection festival={festival} />
 
         <SectionDivider subtle />
 
@@ -838,8 +864,6 @@ export function App() {
         <SectionDivider subtle />
 
         <PhoenixRebirthSection ref={rebirthRef} onReplayAssembly={handleReplayAssembly} />
-
-        <ChairmanMessageSection festival={festival} />
 
         <ExcitedCtaSection
           festival={festival}
@@ -854,6 +878,16 @@ export function App() {
         open={registerOpen}
         onClose={handleRegisterClose}
         festival={festival}
+        onOpenChange={handleModalChange}
+      />
+
+      <MyPlanDrawer
+        open={planOpen}
+        items={myPlan.items}
+        onClose={() => setPlanOpen(false)}
+        onRemove={myPlan.removeItem}
+        onClearAll={myPlan.clearAll}
+        onNavigate={scrollToSection}
         onOpenChange={handleModalChange}
       />
     </div>

@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react'
 import { ArrowUp } from 'lucide-react'
 import type { FestivalConfigData } from '../config/festivalData'
-import { CHAPTER_INDEX_ITEMS } from '../config/chapters'
 import { devicePerformanceManager } from '../engine/DevicePerformanceManager'
 import type { QualityPreference, QualityTier } from '../engine/types'
 import { MokshaButton, MokshaLinkButton } from './ui/MokshaButton'
+
+const FOOTER_NAV_ITEMS = [
+  { id: 'arenas', label: 'Arenas' },
+  { id: 'schedule', label: 'Schedule' },
+  { id: 'legacy', label: 'Legacy' },
+  { id: 'visit', label: 'Visit' },
+] as const
 
 const QUALITY_OPTIONS: readonly { id: QualityPreference; label: string }[] = [
   { id: 'auto', label: 'Auto' },
@@ -70,16 +76,14 @@ export function FooterSection({ festival, onNavigate }: FooterSectionProps) {
               Explore
             </p>
             <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5 font-body text-xs sm:text-sm text-[#D8C5A5]">
-              {CHAPTER_INDEX_ITEMS.filter((item) =>
-                ['arenas', 'guests', 'chairman', 'universe'].includes(item.id)
-              ).map((item) => (
+              {FOOTER_NAV_ITEMS.map((item) => (
                 <li key={item.id}>
                   <button
                     type="button"
                     onClick={() => onNavigate(item.id)}
                     className="hover:text-[#FFF0D6] transition-colors cursor-pointer py-1 text-left"
                   >
-                    {item.shortLabel}
+                    {item.label}
                   </button>
                 </li>
               ))}

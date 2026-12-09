@@ -52,8 +52,8 @@ export function HeroSection({ festival, onExploreClick, onRegisterClick }: HeroS
             NIT Agartala&apos;s cultural festival · {dateSummary}
           </p>
 
-          {/* Primary Passes Action */}
-          <div className="mt-6 sm:mt-7 hero-stagger">
+          {/* Two Clear Actions: GET PASSES & EXPLORE ARENAS */}
+          <div className="mt-6 sm:mt-7 flex flex-wrap items-center justify-center gap-3.5 hero-stagger">
             <MokshaButton
               variant="primary"
               size="md"
@@ -61,9 +61,20 @@ export function HeroSection({ festival, onExploreClick, onRegisterClick }: HeroS
                 soundEngine.playUiCue('cta')
                 onRegisterClick()
               }}
-              className="uppercase tracking-[0.14em] px-7"
+              className="uppercase tracking-[0.14em] px-6"
             >
-              Passes
+              Get Passes
+            </MokshaButton>
+            <MokshaButton
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                soundEngine.playUiCue('cta')
+                onExploreClick()
+              }}
+              className="uppercase tracking-[0.12em] px-5"
+            >
+              Explore Arenas
             </MokshaButton>
           </div>
         </div>

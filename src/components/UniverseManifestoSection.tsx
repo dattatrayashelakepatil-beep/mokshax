@@ -85,26 +85,28 @@ export const UniverseManifestoSection = forwardRef<
           />
         </div>
 
-        {/* Essential Event Information — Clean Editorial Strip */}
+        {/* Essential Event Information — Hairline-Separated Editorial Strip (Verified Facts Only) */}
         <dl
-          className="grid grid-cols-2 lg:grid-cols-4 gap-8 py-8 border-y border-[#A98743]/22"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-8 py-8 border-y border-white/[0.09]"
           data-reveal="up"
         >
           <div>
-            <dt className="type-meta text-[#E8C98D]">Date</dt>
-            <dd className="mt-2 font-display text-lg sm:text-xl text-[#FFF0D6]">{dateText}</dd>
+            <dt className="type-meta text-[#E6A93C]">Edition</dt>
+            <dd className="mt-2 font-display text-lg sm:text-xl text-[#FFF0D6]">Edition {festival.edition.roman}</dd>
           </div>
           <div>
-            <dt className="type-meta text-[#E8C98D]">Venue</dt>
-            <dd className="mt-2 font-display text-lg sm:text-xl text-[#FFF0D6]">NIT Agartala</dd>
+            <dt className="type-meta text-[#E6A93C]">Stages</dt>
+            <dd className="mt-2 font-display text-lg sm:text-xl text-[#FFF0D6]">6 Arenas</dd>
           </div>
           <div>
-            <dt className="type-meta text-[#E8C98D]">Location</dt>
-            <dd className="mt-2 font-display text-lg sm:text-xl text-[#FFF0D6]">Jirania, Tripura</dd>
+            <dt className="type-meta text-[#E6A93C]">Venue</dt>
+            <dd className="mt-2 font-display text-lg sm:text-xl text-[#FFF0D6]">NIT Agartala, Jirania</dd>
           </div>
           <div>
-            <dt className="type-meta text-[#E8C98D]">Passes</dt>
-            <dd className="mt-2 font-display text-lg sm:text-xl text-[#FFF0D6]">{passText}</dd>
+            <dt className="type-meta text-[#E6A93C]">Dates · Passes</dt>
+            <dd className="mt-2 font-display text-lg sm:text-xl text-[#FFF0D6]">
+              {dateText} · {passText}
+            </dd>
           </div>
         </dl>
 
