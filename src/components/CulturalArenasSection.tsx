@@ -26,7 +26,7 @@ export function CulturalArenasSection({ onRegisterClick }: CulturalArenasSection
             <div>
               <p className="type-meta text-[#E8C98D] mb-4">Programme</p>
               <h2 className="type-section text-[#FFF0D6] text-balance">
-                Six stages of <span className="text-gold">sound &amp; art.</span>
+                Six <span className="text-gold">stages.</span>
               </h2>
             </div>
 
@@ -67,7 +67,7 @@ export function CulturalArenasSection({ onRegisterClick }: CulturalArenasSection
                     }}
                     className="whitespace-nowrap"
                   >
-                    <span>Passes &amp; Entry</span>
+                    <span>Passes</span>
                     <ArrowUpRight className="w-3.5 h-3.5 text-[#E8C98D]" />
                   </MokshaButton>
                 </div>
@@ -132,7 +132,7 @@ export function CulturalArenasSection({ onRegisterClick }: CulturalArenasSection
                           }}
                           className="whitespace-nowrap"
                         >
-                          <span>Passes &amp; Entry</span>
+                          <span>Passes</span>
                           <ArrowUpRight className="w-3.5 h-3.5 text-[#E8C98D]" />
                         </MokshaButton>
                       )}

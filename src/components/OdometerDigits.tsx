@@ -144,8 +144,7 @@ export const EditionDateOdometer = forwardRef<EditionDateOdometerHandle, Edition
 
           {/* Right: Mechanical Date Odometer */}
           <div className="lg:col-span-6 pt-8 lg:pt-0 lg:pl-8 flex flex-col gap-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 type-meta">
-              <span className="text-[#D8C5A5]">Festival Dates</span>
+            <div className="flex flex-wrap items-center justify-end gap-2 type-meta">
               <span className="text-[#E8C98D]">
                 {isConfirmed ? 'Confirmed' : 'TBA'}
               </span>

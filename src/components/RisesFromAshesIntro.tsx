@@ -507,8 +507,9 @@ export function RisesFromAshesIntro({
                 ? 'min-h-[56px] px-3.5 sm:px-4 text-[10px] sm:text-[11px] tracking-[0.14em] sm:tracking-[0.18em]'
                 : 'h-8 px-3.5 text-[11px] tracking-[0.16em]'
             }`}
+            aria-label="Skip intro"
           >
-            Skip Intro
+            Skip
           </button>
 
           {/* Touch Pause Button at top (>= 56px target, opens Resume / Skip Intro / Mute menu) */}
@@ -579,7 +580,7 @@ export function RisesFromAshesIntro({
               type="button"
               aria-label="Dismiss rotate suggestion"
               onClick={() => setLandscapeHintDismissed(true)}
-              className="moksha-btn-icon min-h-[34px] min-w-[34px] shrink-0 px-1.5 text-[12px]"
+              className="moksha-btn-icon min-h-[44px] min-w-[44px] shrink-0 px-1.5 text-[12px]"
             >
               ×
             </button>
@@ -885,7 +886,7 @@ export function RisesFromAshesIntro({
                     isTouchMode ? 'min-h-[56px]' : 'h-9'
                   }`}
                 >
-                  Return to Checkpoint
+                  Checkpoint
                 </button>
               )}
 
@@ -900,7 +901,7 @@ export function RisesFromAshesIntro({
                   showPauseControls ? 'is-active' : ''
                 } ${isTouchMode ? 'min-h-[56px]' : 'h-9'}`}
               >
-                {showPauseControls ? 'Hide Controls' : 'Controls'}
+                {showPauseControls ? 'Hide' : 'Controls'}
               </button>
 
               {showPauseControls && (
@@ -953,7 +954,7 @@ export function RisesFromAshesIntro({
                   isTouchMode ? 'min-h-[56px]' : 'h-9'
                 }`}
               >
-                {soundEnabled ? 'Mute Sound' : 'Enable Sound'}
+                {soundEnabled ? 'Sound Off' : 'Sound On'}
               </button>
 
               <button
@@ -967,7 +968,7 @@ export function RisesFromAshesIntro({
                   isTouchMode ? 'min-h-[56px]' : 'h-9'
                 }`}
               >
-                Skip Intro
+                Skip
               </button>
             </div>
           </div>

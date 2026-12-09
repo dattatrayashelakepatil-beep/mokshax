@@ -52,13 +52,13 @@ export function FooterSection({ festival, onNavigate }: FooterSectionProps) {
           </h2>
 
           <MokshaButton
-            variant="secondary"
+            variant="icon"
             size="sm"
             onClick={() => onNavigate('hero')}
-            className="self-start sm:self-auto uppercase whitespace-nowrap"
+            aria-label="Back to top"
+            className="self-start sm:self-auto shrink-0"
           >
-            <span>Top</span>
-            <ArrowUp className="w-3.5 h-3.5 text-[#FFC15A]" />
+            <ArrowUp className="w-4 h-4 text-[#FFC15A]" aria-hidden="true" />
           </MokshaButton>
         </div>
 
@@ -70,7 +70,7 @@ export function FooterSection({ festival, onNavigate }: FooterSectionProps) {
               Stewardship
             </p>
             <p className="type-body text-[#D8C5A5] max-w-[32ch]">
-              Gymkhana &amp; Board of Cultural Committee, NIT Agartala.
+              Gymkhana &amp; BCC, NIT Agartala.
             </p>
           </div>
 

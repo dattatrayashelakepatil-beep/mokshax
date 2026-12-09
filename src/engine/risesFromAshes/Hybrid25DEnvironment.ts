@@ -6,7 +6,7 @@ export type RuinedEnvMode = 'original' | 'hybrid'
 export const ENV_MODE_STORAGE_KEY = 'moksha_env_mode'
 
 export function resolveRuinedEnvMode(): RuinedEnvMode {
-  if (typeof window === 'undefined') return 'original'
+  if (typeof window === 'undefined') return 'hybrid'
   try {
     const param = new URLSearchParams(window.location.search).get('envMode')
     if (param === 'hybrid' || param === 'original') return param
@@ -15,7 +15,7 @@ export function resolveRuinedEnvMode(): RuinedEnvMode {
   } catch {
     // ignore storage errors
   }
-  return 'original'
+  return 'hybrid'
 }
 
 const RUIN_CARD_VERTEX = /* glsl */ `

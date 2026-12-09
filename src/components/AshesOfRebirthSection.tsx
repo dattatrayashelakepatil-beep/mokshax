@@ -47,7 +47,7 @@ export function AshesOfRebirthSection() {
               From ashes, the stage <span className="text-gold">awakens.</span>
             </>
           }
-          aside="Sweep across the ash surface to reveal each archive performance."
+          aside="Sweep to reveal."
           className="mb-14 sm:mb-16"
         />
 

@@ -104,7 +104,7 @@ export function RegistrationModal({
         </MokshaButton>
 
         <div className="space-y-4 pr-10">
-          <p className="type-meta text-[#E8C98D]">Passes · Opening Soon</p>
+          <p className="type-meta text-[#E8C98D]">Passes · TBA</p>
           <h2 id="registration-modal-title" className="type-section text-[#FFF0D6]">
             Registrations
           </h2>
@@ -112,8 +112,8 @@ export function RegistrationModal({
             id="registration-modal-status"
             className="max-w-[46ch] font-body text-sm leading-relaxed text-[#D8C5A5]"
           >
-            Registration for MOKSHA {festival.edition.roman} has not opened yet. Pass details,
-            categories and deadlines will be announced through the official channels below.
+            Registration for MOKSHA {festival.edition.roman} opens soon. Dates, passes, and
+            deadlines will be announced on official channels.
           </p>
 
           <dl className="grid grid-cols-1 gap-4 border-t border-[#A98743]/25 pt-4 sm:grid-cols-2">

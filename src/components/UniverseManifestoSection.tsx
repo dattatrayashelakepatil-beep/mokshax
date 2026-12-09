@@ -13,8 +13,8 @@ interface UniverseManifestoSectionProps {
 
 const MANIFESTO_PARAGRAPHS = [
   {
-    text: 'Ten editions above the foothills of Tripura — transforming NIT Agartala into a sanctuary of music, theatre, and midnight light. As the phoenix rises, Moksha X honours every artist and student who built this decade.',
-    goldWords: new Set(['ten', 'editions', 'tripura', 'sanctuary', 'phoenix', 'moksha', 'x', 'decade.']),
+    text: 'Ten editions at NIT Agartala. Music, theatre, and student stagecraft beneath one sky. Built by every artist who stood here.',
+    goldWords: new Set(['ten', 'editions', 'nit', 'agartala.', 'music,', 'theatre,', 'sky.', 'artist']),
   },
 ]
 

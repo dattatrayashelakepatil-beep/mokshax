@@ -310,14 +310,13 @@ export function Navbar({
               MOKSHA <span className="text-gold">{festival.edition.roman}</span>
             </span>
             <MokshaButton
-              variant="secondary"
+              variant="icon"
               size="sm"
               onClick={() => setMenuOpen(false)}
               className="shrink-0"
               aria-label="Close chapter index"
             >
-              <span>Close</span>
-              <X className="w-4 h-4 text-[#FFC15A]" />
+              <X className="w-4 h-4 text-[#FFC15A]" aria-hidden="true" />
             </MokshaButton>
           </div>
 

@@ -45,24 +45,11 @@ export function HeroSection({ festival, onExploreClick, onRegisterClick }: HeroS
             A decade of culture.
           </p>
 
-          {/* Primary Action + Secondary Link */}
-          <div className="mt-7 sm:mt-9 w-full sm:w-auto flex flex-col sm:flex-row items-center justify-center gap-3.5 sm:gap-6 hero-stagger">
+          {/* Primary Action + Scroll Down Symbol */}
+          <div className="mt-7 sm:mt-9 w-full sm:w-auto flex flex-col sm:flex-row items-center justify-center gap-3.5 sm:gap-5 hero-stagger">
             <MokshaButton
               variant="primary"
               size="lg"
-              onClick={() => {
-                soundEngine.playUiCue('cta')
-                onExploreClick()
-              }}
-              className="w-full sm:w-auto whitespace-nowrap"
-            >
-              <span>Enter the Decade</span>
-              <ArrowDown className="w-4 h-4 shrink-0" />
-            </MokshaButton>
-
-            <MokshaButton
-              variant="text"
-              size="md"
               onClick={() => {
                 soundEngine.playUiCue('cta')
                 onRegisterClick()
@@ -70,17 +57,23 @@ export function HeroSection({ festival, onExploreClick, onRegisterClick }: HeroS
               className="w-full sm:w-auto whitespace-nowrap"
             >
               <span>Passes</span>
-              <ArrowUpRight className="w-4 h-4 text-[#FFC15A]" />
+              <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </MokshaButton>
+
+            <MokshaButton
+              variant="icon"
+              size="lg"
+              onClick={() => {
+                soundEngine.playUiCue('cta')
+                onExploreClick()
+              }}
+              aria-label="Scroll down"
+              className="shrink-0"
+            >
+              <ArrowDown className="w-4 h-4 shrink-0" aria-hidden="true" />
             </MokshaButton>
           </div>
         </div>
-      </div>
-
-      {/* Quiet Editorial Bottom Rail */}
-      <div className="mt-3 sm:mt-6 container-editorial flex items-center justify-center gap-4 type-meta text-[#D8C5A5]/80 relative z-10 pt-2">
-        <span className="whitespace-nowrap truncate">
-          Gymkhana · BCC · NIT Agartala
-        </span>
       </div>
     </section>
   )

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from 'react'
-import { ArrowLeft, ArrowRight, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, X } from 'lucide-react'
 import {
   buildLegacyArchiveEntries,
   DEFAULT_FEATURED_GUEST_ID,
@@ -192,12 +192,12 @@ export function GuestsShowcaseSection({ onModalOpenChange }: GuestsShowcaseSecti
           <div className="lg:col-span-7 flex flex-col justify-between gap-10" data-reveal="up">
             <div className="space-y-6">
               <div>
-                <p className="type-meta text-[#E8C98D] mb-3">Legacy Exhibition</p>
+                <p className="type-meta text-[#E8C98D] mb-3">Archive</p>
                 <h2
                   id="legacy-archive-heading"
                   className="type-section text-[#FFF0D6]"
                 >
-                  Artists &amp; Voices <span className="text-gold">Archive</span>
+                  Past <span className="text-gold">Guests</span>
                 </h2>
               </div>
 
@@ -219,35 +219,30 @@ export function GuestsShowcaseSection({ onModalOpenChange }: GuestsShowcaseSecti
                   </p>
                 </div>
 
-                <p className="type-body text-[#D8C5A5]/90 max-w-[46ch]">
-                  {activeEntry.profile.description}
-                </p>
-
                 <div className="pt-2 flex flex-wrap items-center gap-3">
                   <MokshaButton
-                    variant="secondary"
+                    variant="icon"
                     size="sm"
                     onClick={() => handleStep(-1)}
-                    aria-label="Previous archive portrait"
+                    aria-label="Previous guest"
                   >
-                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Previous</span>
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   </MokshaButton>
                   <MokshaButton
-                    variant="secondary"
+                    variant="icon"
                     size="sm"
                     onClick={() => handleStep(1)}
-                    aria-label="Next archive portrait"
+                    aria-label="Next guest"
                   >
-                    <span>Next</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </MokshaButton>
                   <MokshaButton
-                    variant="text"
+                    variant="icon"
                     size="sm"
                     onClick={() => setMonographOpen(true)}
+                    aria-label="Expand portrait"
                   >
-                    Inspect Portrait
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                   </MokshaButton>
                   <span className="type-meta text-[#D8C5A5]/65 ml-auto tabular-nums">
                     {activeIndex + 1} / {authenticEntries.length}
@@ -358,9 +353,6 @@ export function GuestsShowcaseSection({ onModalOpenChange }: GuestsShowcaseSecti
                   <p className="type-meta text-[#D8C5A5]">
                     {activeEntry.categoryLabel} · {activeEntry.profile.eventAssociation}
                   </p>
-                  <p className="type-body text-[#D8C5A5]/90 pt-1">
-                    {activeEntry.profile.description}
-                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#FFF0D6]/[0.08] pt-5">
@@ -370,22 +362,22 @@ export function GuestsShowcaseSection({ onModalOpenChange }: GuestsShowcaseSecti
 
                   <div className="flex items-center gap-2.5">
                     <MokshaButton
-                      variant="secondary"
+                      variant="icon"
                       size="sm"
                       onClick={() => handleStep(-1)}
                       disabled={authenticEntries.length <= 1}
+                      aria-label="Previous guest"
                     >
-                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Previous</span>
+                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                     </MokshaButton>
                     <MokshaButton
-                      variant="secondary"
+                      variant="icon"
                       size="sm"
                       onClick={() => handleStep(1)}
                       disabled={authenticEntries.length <= 1}
+                      aria-label="Next guest"
                     >
-                      <span>Next</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </MokshaButton>
                   </div>
                 </div>

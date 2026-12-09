@@ -45,13 +45,11 @@ export function PartnersTickerSection({ festival }: PartnersTickerSectionProps) 
       <div className="container-editorial mb-10 sm:mb-12">
         <ChapterHeader
           index="05"
-          kicker="Sponsors"
           title={
             <>
               Our <span className="text-gold">sponsors.</span>
             </>
           }
-          subtitle="Placeholder partner tiers for Moksha X — official sponsor roster to be announced."
         />
       </div>
 
@@ -70,7 +68,7 @@ export function PartnersTickerSection({ festival }: PartnersTickerSectionProps) 
       {/* Direct Sponsorship Enquiry Bar */}
       <div className="container-editorial mt-8 sm:mt-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 xl:pr-20">
         <p className="type-body text-[#D8C5A5] max-w-[46ch]">
-          Sponsorship &amp; partnership enquiries.
+          Partner with Moksha X.
         </p>
         <MokshaLinkButton
           href={`mailto:${festival.links.contactEmail}?subject=MOKSHA%20X%20Sponsorship%20Enquiry`}
@@ -78,7 +76,7 @@ export function PartnersTickerSection({ festival }: PartnersTickerSectionProps) 
           size="md"
           className="w-full sm:w-auto whitespace-nowrap"
         >
-          <span>Sponsorship Enquiries</span>
+          <span>Contact</span>
           <ArrowUpRight className="w-4 h-4 text-[#E8C98D]" />
         </MokshaLinkButton>
       </div>
