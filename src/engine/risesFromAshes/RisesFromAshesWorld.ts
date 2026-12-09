@@ -99,6 +99,11 @@ export class RisesFromAshesWorld {
   private disposed = false
   private tunnelMountTimer: number | null = null
   private readonly callbacks: RisesFromAshesCallbacks
+  private readonly debugCollisionsEnabled: boolean
+  private debugPhoenixSphere: THREE.LineSegments | null = null
+  private readonly debugGeos: THREE.BufferGeometry[] = []
+  private readonly debugMats: THREE.Material[] = []
+  private lastLoggedCollisionId: string | null = null
 
   private state: RisesFromAshesState = 'INTRO_DARKNESS'
   private paused = false
@@ -244,6 +249,13 @@ export class RisesFromAshesWorld {
     }
 
     this.bindInputListeners()
+    this.debugCollisionsEnabled =
+      Boolean(import.meta.env.DEV) &&
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('debugCollisions') === '1'
+    if (this.debugCollisionsEnabled) {
+      this.initDebugCollisions()
+    }
     this.emitSnapshot(true)
   }
 
@@ -724,7 +736,7 @@ export class RisesFromAshesWorld {
 
     if (this.isOpeningScrollState()) {
       // Smooth damped scroll progress so both forward and backward scrolling stay silky and reversible
-      this.scrollSmooth += (this.scrollTarget - this.scrollSmooth) * (1 - Math.exp(-dt * 4.8))
+      this.scrollSmooth += (this.scrollTarget - this.scrollSmooth) * (1 - Math.exp(-dt * 5.2))
       const stage = evaluateScrollIntroStage(this.scrollSmooth)
       this.state = stage.state
       cityVisibility = stage.cityVisibility
@@ -811,6 +823,9 @@ export class RisesFromAshesWorld {
       const camLerp = 1 - Math.exp(-dt * 6.5)
       this.camPos.lerp(this.desiredCamPos, camLerp)
       this.camLook.lerp(this.desiredCamLook, camLerp)
+      if (this.city.getEnvMode() === 'hybrid') {
+        this.applyHybridCameraSafeEnvelope(dt)
+      }
 
       wingBeatRate = 0.88
       fireIntensity = 0.68
@@ -826,15 +841,30 @@ export class RisesFromAshesWorld {
       freeFlightFactor = 1
       const unlocked = isTunnelUnlocked(this.discoveredIds.size)
       const activeInput = this.resolveCombinedInput()
+      const activeObstacles = this.city.getActiveObstacles()
+      const isHybrid = this.city.getEnvMode() === 'hybrid'
+      const hybridBounds = isHybrid ? { boundaryRadius: 60, softTurnRadius: 52 } : undefined
       const stepRes = stepFreeFlightKinematics(
         this.kinematics,
         activeInput,
         dt,
-        undefined,
-        unlocked
+        activeObstacles,
+        unlocked,
+        hybridBounds
       )
       this.kinematics = stepRes.kinematics
       this.boundaryProximity = stepRes.boundaryProximity
+      if (stepRes.collided && stepRes.collidedObjectId) {
+        if ((import.meta.env.DEV || this.debugCollisionsEnabled) && this.lastLoggedCollisionId !== stepRes.collidedObjectId) {
+          this.lastLoggedCollisionId = stepRes.collidedObjectId
+          const [ox, oy, oz] = stepRes.collidedObjectPos ?? [0, 0, 0]
+          console.info(
+            `[CollisionDebug] Flight blocked by "${stepRes.collidedObjectId}" at (${ox}, ${oy}, ${oz}) while Phoenix at (${this.kinematics.x.toFixed(1)}, ${this.kinematics.y.toFixed(1)}, ${this.kinematics.z.toFixed(1)})`
+          )
+        }
+      } else {
+        this.lastLoggedCollisionId = null
+      }
 
       // Gently turn away from locked tunnel gate until all 6 sockets are lit
       if (!unlocked && this.kinematics.z < TUNNEL_CONSTANTS.entrancePos[2] + 7.5 && Math.abs(this.kinematics.x) < 16) {
@@ -930,12 +960,15 @@ export class RisesFromAshesWorld {
         }
       }
 
-      const chase = computeChaseCameraTarget(this.kinematics, speedNorm)
+      const chase = computeChaseCameraTarget(this.kinematics, speedNorm, activeObstacles)
       this.desiredCamPos.set(chase.position.x, chase.position.y, chase.position.z)
       this.desiredCamLook.set(chase.lookAt.x, chase.lookAt.y, chase.lookAt.z)
       const camLerp = 1 - Math.exp(-dt * 7.2)
       this.camPos.lerp(this.desiredCamPos, camLerp)
       this.camLook.lerp(this.desiredCamLook, camLerp)
+      if (isHybrid) {
+        this.applyHybridCameraSafeEnvelope(dt)
+      }
 
       fogDensity = 0.0076
       this.fogColor.copy(this.fogWarm)
@@ -975,6 +1008,9 @@ export class RisesFromAshesWorld {
       const camLerp = 1 - Math.exp(-dt * 6.5)
       this.camPos.lerp(this.desiredCamPos, camLerp)
       this.camLook.lerp(this.desiredCamLook, camLerp)
+      if (this.city.getEnvMode() === 'hybrid') {
+        this.applyHybridCameraSafeEnvelope(dt)
+      }
 
       fogDensity = lerp(0.0076, 0.0052, this.tunnelProgress)
       this.fogColor.copy(this.fogWarm).lerp(this.fogPortal, this.tunnelProgress)
@@ -1111,6 +1147,9 @@ export class RisesFromAshesWorld {
     })
     this.crystals.update(elapsedTime, dt, this.nearbyCrystal?.id ?? null, this.camPos)
     this.tunnel?.update(elapsedTime, dt, this.tunnelProgress)
+    if (this.debugPhoenixSphere) {
+      this.debugPhoenixSphere.position.copy(this.phoenixPos)
+    }
 
     this.frameOut.state = this.state
     this.frameOut.phoenixScale = phoenixScale
@@ -1219,6 +1258,84 @@ export class RisesFromAshesWorld {
     this.callbacks.onSnapshot(this.getTelemetry())
   }
 
+  private applyHybridCameraSafeEnvelope(dt: number): void {
+    // Invisible viewing envelope: keeps camera inside the 3D basin (r <= 58m, y in [4.2, 34])
+    // so visitors never fly behind 2.5D midground cards (64-76m) or above the 360 skyline.
+    const inNorthCorridor = this.camPos.z < -52 && Math.abs(this.camPos.x) < 18
+    const pull = 1 - Math.exp(-dt * 10.0)
+    if (!inNorthCorridor) {
+      const r = Math.hypot(this.camPos.x, this.camPos.z)
+      const maxCamR = 58.0
+      if (r > maxCamR) {
+        const s = maxCamR / r
+        this.camPos.x = lerp(this.camPos.x, this.camPos.x * s, pull)
+        this.camPos.z = lerp(this.camPos.z, this.camPos.z * s, pull)
+      }
+    }
+    if (this.camPos.y < 4.2) this.camPos.y = lerp(this.camPos.y, 4.2, pull)
+    else if (this.camPos.y > 34.0) this.camPos.y = lerp(this.camPos.y, 34.0, pull)
+  }
+
+  private initDebugCollisions(): void {
+    const grp = new THREE.Group()
+    grp.name = 'RisesFromAshes_DebugCollisions'
+
+    const boxMat = new THREE.LineBasicMaterial({ color: '#ff3b30' })
+    const crystalMat = new THREE.LineBasicMaterial({ color: '#ffaa00' })
+    const phoenixMat = new THREE.LineBasicMaterial({ color: '#00e5ff' })
+    const softRingMat = new THREE.LineBasicMaterial({ color: '#34c759' })
+    const camRingMat = new THREE.LineBasicMaterial({ color: '#ffd60a' })
+    this.debugMats.push(boxMat, crystalMat, phoenixMat, softRingMat, camRingMat)
+
+    for (const b of this.city.getActiveObstacles()) {
+      const boxGeo = new THREE.BoxGeometry(b.halfWidth * 2, b.height, b.halfDepth * 2)
+      const edges = new THREE.EdgesGeometry(boxGeo)
+      boxGeo.dispose()
+      this.debugGeos.push(edges)
+      const wire = new THREE.LineSegments(edges, boxMat)
+      wire.position.set(b.x, b.height * 0.5, b.z)
+      wire.rotation.y = b.rotationY
+      wire.name = `DebugCollision_${b.id}`
+      grp.add(wire)
+    }
+
+    const pSphereGeo = new THREE.SphereGeometry(2.1, 12, 8)
+    const pEdges = new THREE.EdgesGeometry(pSphereGeo)
+    pSphereGeo.dispose()
+    this.debugGeos.push(pEdges)
+    this.debugPhoenixSphere = new THREE.LineSegments(pEdges, phoenixMat)
+    grp.add(this.debugPhoenixSphere)
+
+    for (const c of CRYSTAL_LANDMARKS) {
+      const cGeo = new THREE.SphereGeometry(c.discoverRadius, 14, 8)
+      const cEdges = new THREE.EdgesGeometry(cGeo)
+      cGeo.dispose()
+      this.debugGeos.push(cEdges)
+      const cWire = new THREE.LineSegments(cEdges, crystalMat)
+      cWire.position.set(c.position[0], c.position[1], c.position[2])
+      grp.add(cWire)
+    }
+
+    const makeRing = (radius: number, y: number, mat: THREE.LineBasicMaterial) => {
+      const pts: THREE.Vector3[] = []
+      for (let i = 0; i <= 64; i++) {
+        const a = (i / 64) * Math.PI * 2
+        pts.push(new THREE.Vector3(Math.cos(a) * radius, y, Math.sin(a) * radius))
+      }
+      const g = new THREE.BufferGeometry().setFromPoints(pts)
+      this.debugGeos.push(g)
+      return new THREE.Line(g, mat)
+    }
+    const isHybrid = this.city.getEnvMode() === 'hybrid'
+    grp.add(makeRing(isHybrid ? 52 : 74, 1.0, softRingMat))
+    grp.add(makeRing(isHybrid ? 60 : 88, 1.0, boxMat))
+    if (isHybrid) {
+      grp.add(makeRing(58, 4.2, camRingMat))
+    }
+
+    this.root.add(grp)
+  }
+
   public dispose(): void {
     this.disposed = true
     if (this.tunnelMountTimer !== null) {
@@ -1231,6 +1348,11 @@ export class RisesFromAshesWorld {
     window.removeEventListener('blur', this.onWindowBlur)
     window.removeEventListener('pagehide', this.onPageHide)
     document.removeEventListener('visibilitychange', this.onVisibilityChange)
+    for (const g of this.debugGeos) g.dispose()
+    for (const m of this.debugMats) m.dispose()
+    this.debugGeos.length = 0
+    this.debugMats.length = 0
+    this.debugPhoenixSphere = null
     this.city.dispose()
     this.crystals.dispose()
     this.tunnel?.dispose()

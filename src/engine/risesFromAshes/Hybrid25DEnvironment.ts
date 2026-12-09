@@ -23,6 +23,7 @@ const RUIN_CARD_VERTEX = /* glsl */ `
   uniform float uParallaxStrength;
   varying vec2 vUv;
   varying vec3 vWorldPos;
+  varying vec3 vWorldNormal;
   varying float vViewDist;
 
   void main() {
@@ -33,6 +34,7 @@ const RUIN_CARD_VERTEX = /* glsl */ `
     wp.x += uParallax.x * uParallaxStrength * (0.35 + 0.65 * heightFactor);
     wp.z += uParallax.y * uParallaxStrength * (0.35 + 0.65 * heightFactor);
     vWorldPos = wp.xyz;
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
     vec4 mvPos = viewMatrix * wp;
     vViewDist = -mvPos.z;
     gl_Position = projectionMatrix * mvPos;
@@ -51,16 +53,27 @@ const RUIN_CARD_FRAGMENT = /* glsl */ `
   uniform float uIsSkyline;
   varying vec2 vUv;
   varying vec3 vWorldPos;
+  varying vec3 vWorldNormal;
   varying float vViewDist;
 
   void main() {
     vec4 tex = texture2D(uMap, vUv);
     if (tex.a < 0.03) discard;
 
-    // Ground-contact blend so 2.5D cutouts melt naturally into the ash terrain
+    // Ground-contact blend & soft horizontal edge feathering so 2.5D cutouts never show rectangular borders
     float baseBlend = uGroundFade > 0.0 ? smoothstep(0.0, uGroundFade, vUv.y) : 1.0;
+    float sideFade = uIsSkyline > 0.5 ? 1.0 : (smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.94, vUv.x));
     float skyTopFade = uIsSkyline > 0.5 ? smoothstep(1.0, 0.72, vUv.y) : 1.0;
-    float alpha = tex.a * uVisibility * baseBlend * skyTopFade;
+
+    // Grazing-angle dissolve: if camera approaches an oblique/edge-on angle, soften into haze instead of exposing a flat edge
+    float angleFade = 1.0;
+    if (uIsSkyline < 0.5) {
+      vec3 viewDir = normalize(cameraPosition - vWorldPos);
+      float facing = abs(dot(viewDir, normalize(vWorldNormal)));
+      angleFade = smoothstep(0.16, 0.42, facing);
+    }
+
+    float alpha = tex.a * uVisibility * baseBlend * sideFade * skyTopFade * angleFade;
     if (alpha < 0.02) discard;
 
     // Grade to MOKSHA obsidian / burnt-orange / molten-gold palette
@@ -140,23 +153,23 @@ interface RuinCardPlacement {
 }
 
 const HYBRID_RUIN_PLACEMENTS: readonly RuinCardPlacement[] = [
-  // Midground Cathedrals (38m - 62m radius) — oriented inward toward the flight basin so they never appear edge-on
-  { textureKey: 'midground', x: -46, y: 15.0, z: -32, width: 42, height: 30, rotY: 0.96, parallaxStrength: 0.28, groundFade: 0.09 },
-  { textureKey: 'midground', x: 48, y: 15.5, z: -34, width: 44, height: 31, rotY: -0.96, parallaxStrength: 0.28, groundFade: 0.09 },
-  { textureKey: 'midground', x: -56, y: 14.5, z: 14, width: 40, height: 28, rotY: 1.82, parallaxStrength: 0.24, groundFade: 0.09 },
-  { textureKey: 'midground', x: 56, y: 14.5, z: 16, width: 40, height: 28, rotY: -1.85, parallaxStrength: 0.24, groundFade: 0.09 },
-  { textureKey: 'midground', x: -34, y: 14.0, z: 48, width: 38, height: 27, rotY: 2.52, parallaxStrength: 0.22, groundFade: 0.09, minTier: 'balanced' },
-  { textureKey: 'midground', x: 36, y: 14.0, z: 48, width: 38, height: 27, rotY: -2.52, parallaxStrength: 0.22, groundFade: 0.09, minTier: 'balanced' },
+  // Midground Cathedrals (64m - 76m radius) — placed outside the 58m camera-safe basin & oriented inward toward (0,0)
+  { textureKey: 'midground', x: -56, y: 16.0, z: -42, width: 46, height: 32, rotY: 0.92, parallaxStrength: 0.22, groundFade: 0.09 },
+  { textureKey: 'midground', x: 56, y: 16.5, z: -42, width: 46, height: 33, rotY: -0.92, parallaxStrength: 0.22, groundFade: 0.09 },
+  { textureKey: 'midground', x: -68, y: 15.5, z: 14, width: 44, height: 30, rotY: 1.77, parallaxStrength: 0.20, groundFade: 0.09 },
+  { textureKey: 'midground', x: 68, y: 15.5, z: 16, width: 44, height: 30, rotY: -1.80, parallaxStrength: 0.20, groundFade: 0.09 },
+  { textureKey: 'midground', x: -42, y: 15.0, z: 58, width: 42, height: 29, rotY: 2.51, parallaxStrength: 0.18, groundFade: 0.09, minTier: 'balanced' },
+  { textureKey: 'midground', x: 42, y: 15.0, z: 58, width: 42, height: 29, rotY: -2.51, parallaxStrength: 0.18, groundFade: 0.09, minTier: 'balanced' },
 
-  // Separated Foreground Debris Structures (18m - 38m radius) — independent spatial depth & parallax
-  { textureKey: 'column', x: -17, y: 4.1, z: -10, width: 10.5, height: 9.7, rotY: 0.42, parallaxStrength: 0.45, groundFade: 0.08 },
-  { textureKey: 'arch', x: 18, y: 5.2, z: -12, width: 11.2, height: 10.4, rotY: -0.48, parallaxStrength: 0.45, groundFade: 0.08 },
-  { textureKey: 'stairs', x: -20, y: 3.9, z: 14, width: 11.0, height: 9.8, rotY: 0.95, parallaxStrength: 0.42, groundFade: 0.08 },
-  { textureKey: 'entablature', x: 21, y: 5.1, z: 16, width: 10.2, height: 10.8, rotY: -0.92, parallaxStrength: 0.42, groundFade: 0.08 },
-  { textureKey: 'arch', x: -16, y: 5.4, z: -50, width: 12.0, height: 11.2, rotY: 0.22, parallaxStrength: 0.34, groundFade: 0.08, minTier: 'balanced' },
-  { textureKey: 'entablature', x: 16, y: 5.3, z: -50, width: 11.5, height: 12.2, rotY: -0.22, parallaxStrength: 0.34, groundFade: 0.08, minTier: 'balanced' },
-  { textureKey: 'column', x: 30, y: 4.4, z: -2, width: 10.5, height: 9.7, rotY: -1.15, parallaxStrength: 0.36, groundFade: 0.08, minTier: 'high' },
-  { textureKey: 'stairs', x: -31, y: 4.2, z: -4, width: 11.0, height: 9.8, rotY: 1.18, parallaxStrength: 0.36, groundFade: 0.08, minTier: 'high' },
+  // Separated Foreground Debris Structures (44m - 58m outer perimeter) — frames the 3D basin without entering fly-around zones
+  { textureKey: 'column', x: -42, y: 5.0, z: -26, width: 12.5, height: 11.5, rotY: 1.01, parallaxStrength: 0.34, groundFade: 0.08 },
+  { textureKey: 'arch', x: 44, y: 6.0, z: -24, width: 13.0, height: 12.0, rotY: -1.07, parallaxStrength: 0.34, groundFade: 0.08 },
+  { textureKey: 'stairs', x: -46, y: 4.8, z: 24, width: 12.5, height: 11.2, rotY: 2.05, parallaxStrength: 0.32, groundFade: 0.08 },
+  { textureKey: 'entablature', x: 46, y: 5.8, z: 26, width: 12.0, height: 12.6, rotY: -2.08, parallaxStrength: 0.32, groundFade: 0.08 },
+  { textureKey: 'arch', x: -24, y: 5.8, z: -60, width: 13.5, height: 12.4, rotY: 0.38, parallaxStrength: 0.28, groundFade: 0.08, minTier: 'balanced' },
+  { textureKey: 'entablature', x: 24, y: 5.8, z: -60, width: 13.0, height: 13.5, rotY: -0.38, parallaxStrength: 0.28, groundFade: 0.08, minTier: 'balanced' },
+  { textureKey: 'column', x: 52, y: 5.2, z: -2, width: 12.0, height: 11.2, rotY: -1.53, parallaxStrength: 0.30, groundFade: 0.08, minTier: 'high' },
+  { textureKey: 'stairs', x: -52, y: 5.0, z: -4, width: 12.5, height: 11.2, rotY: 1.49, parallaxStrength: 0.30, groundFade: 0.08, minTier: 'high' },
 ]
 
 interface SmokeLayerDef {

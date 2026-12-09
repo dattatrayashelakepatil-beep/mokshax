@@ -335,18 +335,18 @@ export function RisesFromAshesIntro({
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
-      // Capped per-event delta so one hard trackpad flick cannot skip the opening sequence
-      const mag = Math.min(0.055, Math.max(0.014, Math.abs(e.deltaY) * 0.00042))
+      // Extended ~42% desktop/laptop scroll range so Establishing, Approach, Close-up & Reveal breathe naturally
+      const mag = Math.min(0.038, Math.max(0.0095, Math.abs(e.deltaY) * 0.00029))
       applyDelta(Math.sign(e.deltaY) * mag)
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'ArrowDown' || e.code === 'PageDown' || e.code === 'Space' || e.code === 'KeyW') {
         e.preventDefault()
-        applyDelta(e.code === 'PageDown' ? 0.14 : 0.085)
+        applyDelta(e.code === 'PageDown' ? 0.10 : 0.058)
       } else if (e.code === 'ArrowUp' || e.code === 'PageUp' || e.code === 'KeyS') {
         e.preventDefault()
-        applyDelta(e.code === 'PageUp' ? -0.14 : -0.085)
+        applyDelta(e.code === 'PageUp' ? -0.10 : -0.058)
       }
     }
 

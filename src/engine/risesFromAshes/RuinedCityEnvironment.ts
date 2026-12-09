@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import {
+  HYBRID_3D_OBSTACLES,
   RUINED_BUILDING_OBSTACLES,
   TUNNEL_CONSTANTS,
   WORLD_BOUNDS,
@@ -514,7 +515,10 @@ export class RuinedCityEnvironment {
         lowBudget
       )
       this.group.add(this.hybrid25d.group)
-      this.kitReadyPromise = this.hybrid25d.whenReady()
+      this.kitReadyPromise = Promise.all([
+        this.hybrid25d.whenReady(),
+        this.loadHybrid3DStructures(),
+      ]).then(() => undefined)
     } else {
       // Progressive enhancement: swap primitive ruins for sculpted Blender obsidian-gold architecture
       this.kitReadyPromise = this.loadBlenderRuinKit(lowBudget)
@@ -592,13 +596,15 @@ export class RuinedCityEnvironment {
           [32, 9, 20, -0.75],
           [0, 11, TUNNEL_CONSTANTS.entrancePos[2] + 12, 0.05],
         ]
-    for (const [sx, sy, sz, rotY] of smokeSpots) {
-      const plane = new THREE.Mesh(smokeGeo, this.smokeMat)
-      plane.position.set(sx, sy, sz)
-      plane.rotation.y = rotY
-      plane.renderOrder = 1
-      plane.visible = false
-      this.secondaryEffectsGroup.add(plane)
+    if (this.envMode === 'original') {
+      for (const [sx, sy, sz, rotY] of smokeSpots) {
+        const plane = new THREE.Mesh(smokeGeo, this.smokeMat)
+        plane.position.set(sx, sy, sz)
+        plane.rotation.y = rotY
+        plane.renderOrder = 1
+        plane.visible = false
+        this.secondaryEffectsGroup.add(plane)
+      }
     }
 
     // 9. Sparse Ambient Ruined-City Dust Motes (subtle atmospheric depth only — ONE unified GPU
@@ -921,6 +927,14 @@ export class RuinedCityEnvironment {
     }
   }
 
+  public getEnvMode(): RuinedEnvMode {
+    return this.envMode
+  }
+
+  public getActiveObstacles(): readonly BuildingObstacleDef[] {
+    return this.envMode === 'hybrid' ? HYBRID_3D_OBSTACLES : RUINED_BUILDING_OBSTACLES
+  }
+
   public setLegacyRuinsVisible(visible: boolean): void {
     if (this.envMode === 'hybrid') return
     if (visible) this.blenderKitRevealAllowed = true
@@ -1021,6 +1035,70 @@ export class RuinedCityEnvironment {
       for (const m of this.emberKitMaterials) {
         m.emissiveIntensity = emberPulse
       }
+    }
+  }
+
+  private async loadHybrid3DStructures(): Promise<void> {
+    const dracoLoader = new DRACOLoader()
+    const gltfLoader = new GLTFLoader()
+    gltfLoader.setDRACOLoader(dracoLoader)
+
+    try {
+      const gltf = await gltfLoader.loadAsync('/assets/world/moksha_ruins_kit.glb')
+      dracoLoader.dispose()
+      if (this.disposed) return
+
+      const archetypeToKit: Record<BuildingArchetype, string> = {
+        collapsed_tower: 'Ruin_Tower',
+        arched_hall: 'Ruin_TempleHall',
+        shattered_dome: 'Ruin_RotundaDome',
+        broken_apartment: 'Ruin_Monolith',
+        skeletal_frame: 'Ruin_IronSpire',
+        half_wall: 'Ruin_HalfWall',
+      }
+
+      const d = new THREE.Object3D()
+      const subMatrix = new THREE.Matrix4()
+      const stagedMeshes: THREE.Object3D[] = []
+
+      for (const b of HYBRID_3D_OBSTACLES) {
+        const kitName = archetypeToKit[b.archetype]
+        const rootNode = gltf.scene.getObjectByName(kitName)
+        if (!rootNode) continue
+
+        d.position.set(b.x, 0, b.z)
+        d.rotation.set(0, b.rotationY, 0)
+        d.scale.set(b.halfWidth * 2, b.height, b.halfDepth * 2)
+        d.updateMatrix()
+
+        rootNode.updateMatrixWorld(true)
+        rootNode.traverse((child) => {
+          if (!(child as THREE.Mesh).isMesh) return
+          const mesh = child as THREE.Mesh
+          const geo = mesh.geometry
+          this.geometries.push(geo)
+
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+          const primaryMat = mats[0]
+          if (!primaryMat) return
+          this.materials.push(primaryMat)
+          if (primaryMat instanceof THREE.MeshStandardMaterial && primaryMat.name.includes('OW_EmberFissure')) {
+            this.emberKitMaterials.push(primaryMat)
+          }
+
+          const inst = new THREE.InstancedMesh(geo, primaryMat, 1)
+          subMatrix.multiplyMatrices(d.matrix, mesh.matrix)
+          inst.setMatrixAt(0, subMatrix)
+          inst.instanceMatrix.needsUpdate = true
+          stagedMeshes.push(inst)
+        })
+      }
+
+      this.blenderKitGroup.visible = true
+      await this.attachObjectsProgressively(stagedMeshes, 1)
+    } catch (err) {
+      dracoLoader.dispose()
+      console.warn('[RuinedCityEnvironment] Hybrid 3D ruins kit unavailable:', err)
     }
   }
 

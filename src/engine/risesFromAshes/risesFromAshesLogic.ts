@@ -94,6 +94,8 @@ export interface PhoenixFlightKinematics {
 export interface FlightStepResult {
   kinematics: PhoenixFlightKinematics
   collided: boolean
+  collidedObjectId: string | null
+  collidedObjectPos: [number, number, number] | null
   clampedBoundary: boolean
   boundaryProximity: number
 }
@@ -168,7 +170,7 @@ export const CRYSTAL_LANDMARKS: readonly CrystalLandmarkDef[] = [
     theme: 'REINVENTION',
     index: 1,
     silhouette: 'reinvention',
-    position: [-26, 12.2, -18],
+    position: [-19, 10.2, -13],
     accentHex: '#F2A33A',
     discoverRadius: FLIGHT_CONFIG.crystalShowRadius,
     hideRadius: FLIGHT_CONFIG.crystalHideRadius,
@@ -180,7 +182,7 @@ export const CRYSTAL_LANDMARKS: readonly CrystalLandmarkDef[] = [
     theme: 'CREATIVITY',
     index: 2,
     silhouette: 'creativity',
-    position: [28, 13.0, -16],
+    position: [31, 16.8, -19],
     accentHex: '#E8C98D',
     discoverRadius: FLIGHT_CONFIG.crystalShowRadius,
     hideRadius: FLIGHT_CONFIG.crystalHideRadius,
@@ -192,7 +194,7 @@ export const CRYSTAL_LANDMARKS: readonly CrystalLandmarkDef[] = [
     theme: 'COURAGE',
     index: 3,
     silhouette: 'courage',
-    position: [-40, 15.2, -44],
+    position: [-44, 19.5, -42],
     accentHex: '#FFC15A',
     discoverRadius: FLIGHT_CONFIG.crystalShowRadius,
     hideRadius: FLIGHT_CONFIG.crystalHideRadius,
@@ -204,7 +206,7 @@ export const CRYSTAL_LANDMARKS: readonly CrystalLandmarkDef[] = [
     theme: 'COMPASSION',
     index: 4,
     silhouette: 'compassion',
-    position: [38, 14.4, -46],
+    position: [22, 9.6, -48],
     accentHex: '#E6B873',
     discoverRadius: FLIGHT_CONFIG.crystalShowRadius,
     hideRadius: FLIGHT_CONFIG.crystalHideRadius,
@@ -216,7 +218,7 @@ export const CRYSTAL_LANDMARKS: readonly CrystalLandmarkDef[] = [
     theme: 'RESILIENCE',
     index: 5,
     silhouette: 'resilience',
-    position: [-22, 11.4, 24],
+    position: [-34, 13.8, 30],
     accentHex: '#D97B29',
     discoverRadius: FLIGHT_CONFIG.crystalShowRadius,
     hideRadius: FLIGHT_CONFIG.crystalHideRadius,
@@ -228,11 +230,21 @@ export const CRYSTAL_LANDMARKS: readonly CrystalLandmarkDef[] = [
     theme: 'COMEBACK',
     index: 6,
     silhouette: 'comeback',
-    position: [26, 13.8, 26],
+    position: [24, 18.2, 20],
     accentHex: '#FFD07B',
     discoverRadius: FLIGHT_CONFIG.crystalShowRadius,
     hideRadius: FLIGHT_CONFIG.crystalHideRadius,
   },
+] as const
+
+/**
+ * Genuine 3D ruined architectural landmarks used in Hybrid 2.5D mode (max 3 structures).
+ * Collision volumes closely match the visible GLB silhouettes; 2.5D image layers have zero collision.
+ */
+export const HYBRID_3D_OBSTACLES: readonly BuildingObstacleDef[] = [
+  { id: 'hybrid-arch-nw', archetype: 'arched_hall', x: -24, z: -28, halfWidth: 4.5, halfDepth: 4.2, height: 18, rotationY: 0.58 },
+  { id: 'hybrid-tower-ne', archetype: 'collapsed_tower', x: 34, z: -38, halfWidth: 4.2, halfDepth: 4.2, height: 26, rotationY: -0.45, hasInteriorGlow: true },
+  { id: 'hybrid-rotunda-sw', archetype: 'shattered_dome', x: -28, z: 22, halfWidth: 4.8, halfDepth: 4.8, height: 15, rotationY: 0.92, hasInteriorGlow: true },
 ] as const
 
 /**
@@ -361,39 +373,89 @@ export function evaluateScrollIntroStage(scrollProgress: number): {
   }
 }
 
+interface OpeningCamKeyframe {
+  p: number
+  pos: [number, number, number]
+  look: [number, number, number]
+}
+
+const OPENING_CAMERA_KEYFRAMES: readonly OpeningCamKeyframe[] = [
+  // Shot 1 — Wide establishing vista of the ruined world
+  { p: 0.0, pos: [0.0, 6.2, 34.0], look: [0.0, 4.0, -4.0] },
+  { p: 0.22, pos: [-4.8, 7.6, 26.0], look: [0.0, 6.4, 4.5] },
+  // Shot 2 — Smooth cinematic approach as particles begin gathering
+  { p: 0.42, pos: [4.8, 9.2, 13.8], look: [0.0, 8.7, 5.4] },
+  // Shot 3a — Three-quarter front-side Phoenix close-up (face, crest, eyes & converging wings)
+  { p: 0.56, pos: [4.6, 9.5, 1.6], look: [0.0, 8.9, 5.4] },
+  // Shot 3b — Three-quarter sweep around left wing as plumage solidifies & lifts
+  { p: 0.72, pos: [-4.8, 10.8, 9.4], look: [0.0, 9.8, 5.4] },
+  // Shot 4 — Full-wingspan formation reveal into exact Free Flight chase pose
+  { p: 0.88, pos: [-1.4, 15.8, 13.4], look: [0.0, 14.2, 1.2] },
+  { p: 1.0, pos: [0.0, 18.15, 12.8], look: [0.0, 16.25, -4.0] },
+]
+
+function catmullRomScalar(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const t2 = t * t
+  const t3 = t2 * t
+  return (
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+  )
+}
+
 /**
- * Evaluates ONE continuous cubic Bezier camera curve from initial ruined-city darkness (p = 0)
- * through ash ascension, Phoenix formation, and lift-off right into the exact Free Flight chase
- * camera pose at p = 1.0 (pos: (0, 18.15, 12.8), lookAt: (0, 16.25, -4.0)) — zero jump or cut.
+ * Evaluates a C1-smooth 4-shot cinematic camera choreography from initial ruined-city darkness (p = 0)
+ * through approach, 3/4 Phoenix formation close-up, and full-wingspan reveal right into the exact
+ * Free Flight chase camera pose at p = 1.0 (pos: (0, 18.15, 12.8), lookAt: (0, 16.25, -4.0)).
  */
 export function evaluateOpeningCameraCurve(scrollProgress: number): {
   position: Vec3Tuple
   lookAt: Vec3Tuple
 } {
-  const t = smoothstep(0, 1, clamp01(scrollProgress))
-  const u = 1 - t
-  const w0 = u * u * u
-  const w1 = 3 * u * u * t
-  const w2 = 3 * u * t * t
-  const w3 = t * t * t
+  const p = clamp01(scrollProgress)
+  const kfs = OPENING_CAMERA_KEYFRAMES
+  if (p <= 0) {
+    return {
+      position: { x: kfs[0].pos[0], y: kfs[0].pos[1], z: kfs[0].pos[2] },
+      lookAt: { x: kfs[0].look[0], y: kfs[0].look[1], z: kfs[0].look[2] },
+    }
+  }
+  if (p >= 1) {
+    const last = kfs[kfs.length - 1]
+    return {
+      position: { x: last.pos[0], y: last.pos[1], z: last.pos[2] },
+      lookAt: { x: last.look[0], y: last.look[1], z: last.look[2] },
+    }
+  }
 
-  // Control points:
-  // P0: Low dramatic ground vista across dark ruins
-  // P1: Gentle lateral sweep right as ash rises from rubble
-  // P2: Sweeps smoothly behind & above forming Phoenix as wings begin lifting
-  // P3: Exact match to computeChaseCameraTarget(createInitialPhoenixFlightKinematics(), 0)
-  const px = w1 * 6.8 + w2 * -2.2
-  const py = w0 * 5.6 + w1 * 7.8 + w2 * 13.8 + w3 * 18.15
-  const pz = w0 * 32.0 + w1 * 24.5 + w2 * 17.5 + w3 * 12.8
+  let seg = 0
+  for (let i = 0; i < kfs.length - 1; i++) {
+    if (p >= kfs[i].p && p <= kfs[i + 1].p) {
+      seg = i
+      break
+    }
+  }
 
-  // Look-at curve tracks ground rubble -> rising swirl -> forming Phoenix -> exact Free Flight lookAt
-  const lx = w1 * 0.6 + w2 * -0.2
-  const ly = w0 * 3.4 + w1 * 6.8 + w2 * 11.6 + w3 * 16.25
-  const lz = w0 * 4.5 + w1 * 4.2 + w2 * 1.5 + w3 * -4.0
+  const k0 = kfs[Math.max(0, seg - 1)]
+  const k1 = kfs[seg]
+  const k2 = kfs[seg + 1]
+  const k3 = kfs[Math.min(kfs.length - 1, seg + 2)]
+  const localT = clamp01((p - k1.p) / Math.max(k2.p - k1.p, 1e-6))
 
   return {
-    position: { x: px, y: py, z: pz },
-    lookAt: { x: lx, y: ly, z: lz },
+    position: {
+      x: catmullRomScalar(k0.pos[0], k1.pos[0], k2.pos[0], k3.pos[0], localT),
+      y: catmullRomScalar(k0.pos[1], k1.pos[1], k2.pos[1], k3.pos[1], localT),
+      z: catmullRomScalar(k0.pos[2], k1.pos[2], k2.pos[2], k3.pos[2], localT),
+    },
+    lookAt: {
+      x: catmullRomScalar(k0.look[0], k1.look[0], k2.look[0], k3.look[0], localT),
+      y: catmullRomScalar(k0.look[1], k1.look[1], k2.look[1], k3.look[1], localT),
+      z: catmullRomScalar(k0.look[2], k1.look[2], k2.look[2], k3.look[2], localT),
+    },
   }
 }
 
@@ -444,7 +506,8 @@ export function stepFreeFlightKinematics(
   input: FlightInputState,
   dtRaw: number,
   obstacles: readonly BuildingObstacleDef[] = RUINED_BUILDING_OBSTACLES,
-  allowNorthTunnelExit = false
+  allowNorthTunnelExit = false,
+  worldBoundsOverride?: { boundaryRadius: number; softTurnRadius: number }
 ): FlightStepResult {
   const dt = Math.min(Math.max(dtRaw, 0.0001), 0.05)
 
@@ -516,6 +579,8 @@ export function stepFreeFlightKinematics(
 
   // Building AABB collision pushback & tangential slide
   let collided = false
+  let collidedObjectId: string | null = null
+  let collidedObjectPos: [number, number, number] | null = null
   const bodyRadius = 2.1
   for (let i = 0; i < obstacles.length; i++) {
     const b = obstacles[i]
@@ -531,6 +596,8 @@ export function stepFreeFlightKinematics(
     const ez = b.halfDepth + bodyRadius
     if (Math.abs(lx) < ex && Math.abs(lz) < ez) {
       collided = true
+      collidedObjectId = b.id
+      collidedObjectPos = [b.x, 0, b.z]
       const penX = ex - Math.abs(lx)
       const penZ = ez - Math.abs(lz)
       const roofDelta = b.height + 1.8 - y
@@ -579,20 +646,22 @@ export function stepFreeFlightKinematics(
   }
 
   // Fixed circular world boundary with smooth tangential sliding & gentle inward yaw curve
+  const activeBoundaryRadius = worldBoundsOverride?.boundaryRadius ?? WORLD_BOUNDS.boundaryRadius
+  const activeSoftTurnRadius = worldBoundsOverride?.softTurnRadius ?? WORLD_BOUNDS.softTurnRadius
   let boundaryProximity = 0
   const inUnlockedTunnelMouth = allowNorthTunnelExit && z < -60 && Math.abs(x) < 16
   if (!inUnlockedTunnelMouth) {
     const radial = Math.hypot(x, z)
     boundaryProximity = clamp01(
-      (radial - (WORLD_BOUNDS.softTurnRadius - 6)) /
-        (WORLD_BOUNDS.boundaryRadius - (WORLD_BOUNDS.softTurnRadius - 6))
+      (radial - (activeSoftTurnRadius - 6)) /
+        (activeBoundaryRadius - (activeSoftTurnRadius - 6))
     )
-    if (radial > WORLD_BOUNDS.softTurnRadius) {
+    if (radial > activeSoftTurnRadius) {
       const nx = x / radial
       const nz = z / radial
       const overflow = clamp01(
-        (radial - WORLD_BOUNDS.softTurnRadius) /
-          (WORLD_BOUNDS.boundaryRadius - WORLD_BOUNDS.softTurnRadius)
+        (radial - activeSoftTurnRadius) /
+          (activeBoundaryRadius - activeSoftTurnRadius)
       )
 
       // Gentle steering curve back inward when heading outward near the ash curtain
@@ -603,9 +672,9 @@ export function stepFreeFlightKinematics(
         nextYaw += turnSign * overflow * 1.35 * dt
       }
 
-      if (radial >= WORLD_BOUNDS.boundaryRadius) {
-        x = nx * WORLD_BOUNDS.boundaryRadius
-        z = nz * WORLD_BOUNDS.boundaryRadius
+      if (radial >= activeBoundaryRadius) {
+        x = nx * activeBoundaryRadius
+        z = nz * activeBoundaryRadius
         const vOut = vx * nx + vz * nz
         if (vOut > 0) {
           vx -= vOut * nx
@@ -630,6 +699,8 @@ export function stepFreeFlightKinematics(
       speed: Math.hypot(vx, vy, vz),
     },
     collided,
+    collidedObjectId,
+    collidedObjectPos,
     clampedBoundary,
     boundaryProximity,
   }
